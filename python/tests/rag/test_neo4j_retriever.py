@@ -40,11 +40,6 @@ class MockSession:
         return MockResult(self.records)
 
 
-async def mock_get_driver(driver):
-    """Mock _get_driver 返回指定的 driver"""
-    return driver
-
-
 @pytest.mark.asyncio
 async def test_neo4j_search_returns_entities():
     """测试 Neo4j 图谱检索返回实体"""
@@ -58,7 +53,7 @@ async def test_neo4j_search_returns_entities():
     mock_driver.close = AsyncMock()
 
     retriever = Neo4jRetriever("bolt://localhost:7687")
-    retriever.driver = mock_driver
+    retriever._driver = mock_driver
 
     results = await retriever.search("消防安全", top_k=5)
     assert len(results) == 1
@@ -75,7 +70,7 @@ async def test_neo4j_search_empty_results():
     mock_driver.close = AsyncMock()
 
     retriever = Neo4jRetriever("bolt://localhost:7687")
-    retriever.driver = mock_driver
+    retriever._driver = mock_driver
 
     results = await retriever.search("不存在的实体", top_k=5)
     assert len(results) == 0
@@ -86,10 +81,10 @@ async def test_neo4j_search_top_k_validation():
     """测试 top_k 验证"""
     retriever = Neo4jRetriever("bolt://localhost:7687")
 
-    with pytest.raises(ValueError, match="top_k"):
+    with pytest.raises(ValueError, match="top_k must be positive"):
         await retriever.search("query", top_k=0)
 
-    with pytest.raises(ValueError, match="top_k"):
+    with pytest.raises(ValueError, match="top_k must be positive"):
         await retriever.search("query", top_k=-1)
 
 
@@ -103,7 +98,7 @@ async def test_neo4j_search_connection_failure():
     mock_driver.close = AsyncMock()
 
     retriever = Neo4jRetriever("bolt://localhost:7687")
-    retriever.driver = mock_driver
+    retriever._driver = mock_driver
 
     results = await retriever.search("消防安全", top_k=5)
     assert results == []
@@ -121,7 +116,7 @@ async def test_neo4j_search_cypher_error():
     mock_driver.close = AsyncMock()
 
     retriever = Neo4jRetriever("bolt://localhost:7687")
-    retriever.driver = mock_driver
+    retriever._driver = mock_driver
 
     results = await retriever.search("消防安全", top_k=5)
     assert results == []
@@ -134,7 +129,7 @@ async def test_neo4j_retriever_context_manager():
 
     mock_driver = MagicMock()
     mock_driver.close = AsyncMock()
-    retriever.driver = mock_driver
+    retriever._driver = mock_driver
 
     async with retriever:
         pass
@@ -157,7 +152,7 @@ async def test_neo4j_search_multiple_results():
     mock_driver.close = AsyncMock()
 
     retriever = Neo4jRetriever("bolt://localhost:7687")
-    retriever.driver = mock_driver
+    retriever._driver = mock_driver
 
     results = await retriever.search("安全管理", top_k=10)
     assert len(results) == 3
@@ -180,7 +175,7 @@ async def test_neo4j_search_missing_content_field():
     mock_driver.close = AsyncMock()
 
     retriever = Neo4jRetriever("bolt://localhost:7687")
-    retriever.driver = mock_driver
+    retriever._driver = mock_driver
 
     results = await retriever.search("测试", top_k=5)
     assert len(results) == 2
@@ -195,7 +190,7 @@ async def test_neo4j_close_method():
 
     mock_driver = MagicMock()
     mock_driver.close = AsyncMock()
-    retriever.driver = mock_driver
+    retriever._driver = mock_driver
 
     await retriever.close()
 
@@ -218,7 +213,7 @@ async def test_neo4j_search_default_params():
         uri="bolt://localhost:7687",
         database="neo4j"
     )
-    retriever.driver = mock_driver
+    retriever._driver = mock_driver
 
     results = await retriever.search("测试")
     assert len(results) == 1

@@ -2,6 +2,7 @@
 """Milvus Retriever 测试套件"""
 import pytest
 from unittest.mock import MagicMock, patch
+import time
 
 from ai_service.rag.retrievers.milvus_retriever import MilvusRetriever
 from ai_service.rag.retrievers.base import Document
@@ -16,12 +17,12 @@ async def test_milvus_search_with_embedding(mocker):
     ]
 
     retriever = MilvusRetriever("http://localhost:19530")
-    retriever.client = mock_client
+    retriever._client = mock_client
 
     # Mock 嵌入模型
     mock_model = MagicMock()
     mock_model.encode.return_value = [0.1] * 1024
-    retriever.model = mock_model
+    retriever._model = mock_model
 
     results = await retriever.search("消防安全", top_k=5)
     assert len(results) == 1
@@ -36,11 +37,11 @@ async def test_milvus_search_empty_results(mocker):
     mock_client.search.return_value = [[]]  # 空结果
 
     retriever = MilvusRetriever("http://localhost:19530")
-    retriever.client = mock_client
+    retriever._client = mock_client
 
     mock_model = MagicMock()
     mock_model.encode.return_value = [0.1] * 1024
-    retriever.model = mock_model
+    retriever._model = mock_model
 
     results = await retriever.search("不存在的查询", top_k=5)
     assert len(results) == 0
@@ -53,12 +54,12 @@ async def test_milvus_search_top_k_validation():
 
     mock_model = MagicMock()
     mock_model.encode.return_value = [0.1] * 1024
-    retriever.model = mock_model
+    retriever._model = mock_model
 
-    with pytest.raises(ValueError, match="top_k"):
+    with pytest.raises(ValueError, match="top_k must be positive"):
         await retriever.search("测试", top_k=0)
 
-    with pytest.raises(ValueError, match="top_k"):
+    with pytest.raises(ValueError, match="top_k must be positive"):
         await retriever.search("测试", top_k=-1)
 
 
@@ -82,11 +83,11 @@ async def test_milvus_connection_failure():
     mock_client.search.side_effect = Exception("连接失败")
 
     retriever = MilvusRetriever("http://localhost:19530")
-    retriever.client = mock_client
+    retriever._client = mock_client
 
     mock_model = MagicMock()
     mock_model.encode.return_value = [0.1] * 1024
-    retriever.model = mock_model
+    retriever._model = mock_model
 
     # 连接失败应该返回空列表
     results = await retriever.search("测试", top_k=5)
@@ -104,11 +105,11 @@ async def test_milvus_search_multiple_results(mocker):
     ]]
 
     retriever = MilvusRetriever("http://localhost:19530")
-    retriever.client = mock_client
+    retriever._client = mock_client
 
     mock_model = MagicMock()
     mock_model.encode.return_value = [0.1] * 1024
-    retriever.model = mock_model
+    retriever._model = mock_model
 
     results = await retriever.search("测试查询", top_k=3)
     assert len(results) == 3
@@ -123,7 +124,7 @@ async def test_milvus_context_manager():
     """测试异步上下文管理器"""
     retriever = MilvusRetriever("http://localhost:19530")
     mock_client = MagicMock()
-    retriever.client = mock_client
+    retriever._client = mock_client
 
     async with retriever as r:
         assert r is retriever
@@ -142,11 +143,11 @@ async def test_milvus_search_with_missing_content_field():
     ]]
 
     retriever = MilvusRetriever("http://localhost:19530")
-    retriever.client = mock_client
+    retriever._client = mock_client
 
     mock_model = MagicMock()
     mock_model.encode.return_value = [0.1] * 1024
-    retriever.model = mock_model
+    retriever._model = mock_model
 
     results = await retriever.search("测试", top_k=2)
     assert len(results) == 2

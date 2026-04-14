@@ -106,11 +106,11 @@ async def test_es_search_top_k_validation():
         retriever = ESRetriever("http://localhost:9200")
 
         # top_k = 0 应该抛出异常
-        with pytest.raises(ValueError, match="top_k 必须大于 0"):
+        with pytest.raises(ValueError, match="top_k must be positive"):
             await retriever.search("消防安全", top_k=0)
 
         # top_k < 0 应该抛出异常
-        with pytest.raises(ValueError, match="top_k 必须大于 0"):
+        with pytest.raises(ValueError, match="top_k must be positive"):
             await retriever.search("消防安全", top_k=-1)
 
 
@@ -177,13 +177,13 @@ async def test_es_close_method():
     mock_client.close = AsyncMock()
 
     retriever = ESRetriever("http://localhost:9200")
-    retriever.client = mock_client
+    retriever._client = mock_client
 
     # 调用 close
     await retriever.close()
 
     # 验证 client 被关闭
-    assert retriever.client is None
+    assert retriever._client is None
     mock_client.close.assert_called_once()
 
 
@@ -212,14 +212,14 @@ async def test_es_async_context_manager():
     mock_client.close = AsyncMock()
 
     retriever = ESRetriever("http://localhost:9200")
-    retriever.client = mock_client
+    retriever._client = mock_client
 
     async with retriever as r:
         results = await r.search("消防安全", top_k=5)
         assert len(results) == 2
 
     # 退出上下文后 client 应该被关闭
-    assert r.client is None
+    assert r._client is None
     mock_client.close.assert_called_once()
 
 

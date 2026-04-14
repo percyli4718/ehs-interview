@@ -13,7 +13,7 @@ async def test_bge_reranker_reranks_documents(mocker):
     mock_model.predict.return_value = [0.3, 0.9, 0.6]  # 分数
 
     reranker = BGEReranker()
-    reranker.model = mock_model
+    reranker._model = mock_model
 
     documents = [
         Document(id="1", content="文档 1", score=1.0, source="es"),
@@ -88,7 +88,7 @@ async def test_bge_reranker_updates_document_scores(mocker):
     mock_model.predict.return_value = [0.1, 0.8, 0.5]
 
     reranker = BGEReranker()
-    reranker.model = mock_model
+    reranker._model = mock_model
 
     documents = [
         Document(id="1", content="文档 1", score=1.0, source="es"),
@@ -111,7 +111,7 @@ async def test_bge_reranker_top_k_limit(mocker):
     mock_model.predict.return_value = [0.1, 0.9, 0.5, 0.3, 0.7]
 
     reranker = BGEReranker()
-    reranker.model = mock_model
+    reranker._model = mock_model
 
     documents = [
         Document(id="1", content="文档 1", score=1.0, source="es"),
@@ -138,7 +138,7 @@ async def test_bge_reranker_preserves_document_metadata(mocker):
     mock_model.predict.return_value = [0.9]
 
     reranker = BGEReranker()
-    reranker.model = mock_model
+    reranker._model = mock_model
 
     documents = [
         Document(id="test_id", content="测试内容", score=1.0, source="test_source"),

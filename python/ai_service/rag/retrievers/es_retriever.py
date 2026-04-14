@@ -1,20 +1,41 @@
 # python/ai_service/rag/retrievers/es_retriever.py
+"""Elasticsearch BM25 检索器模块。"""
+from __future__ import annotations
+
+import logging
+import time
 from typing import Optional
 
 from elasticsearch import AsyncElasticsearch, ConnectionError, ConnectionTimeout
 
 from .base import BaseRetriever, Document
 
-# 魔法值配置化
-DEFAULT_TITLE_BOOST = "title^2"
-DEFAULT_CONTENT_FIELD = "content"
-DEFAULT_QUERY_TYPE = "best_fields"
-DEFAULT_INDEX = "ehs_documents"
-DEFAULT_TOP_K = 50
+logger = logging.getLogger(__name__)
+
+# 常量定义
+DEFAULT_TITLE_BOOST: str = "title^2"
+DEFAULT_CONTENT_FIELD: str = "content"
+DEFAULT_QUERY_TYPE: str = "best_fields"
+DEFAULT_INDEX: str = "ehs_documents"
+DEFAULT_TOP_K: int = 50
 
 
 class ESRetriever(BaseRetriever):
-    """Elasticsearch BM25 检索器"""
+    """Elasticsearch BM25 检索器。
+
+    使用 Elasticsearch 的 multi_match 查询进行全文检索，
+    支持标题加权（title^2）和相关性评分。
+
+    Attributes:
+        es_url: Elasticsearch 服务 URL
+        index: 索引名称
+        title_boost: 标题字段加权配置
+        query_type: 查询类型
+
+    Example:
+        >>> async with ESRetriever("http://localhost:9200") as retriever:
+        ...     results = await retriever.search("消防安全", top_k=10)
+    """
 
     def __init__(
         self,
@@ -22,37 +43,60 @@ class ESRetriever(BaseRetriever):
         index: str = DEFAULT_INDEX,
         title_boost: str = DEFAULT_TITLE_BOOST,
         query_type: str = DEFAULT_QUERY_TYPE,
-    ):
+    ) -> None:
+        """初始化 Elasticsearch 检索器。
+
+        Args:
+            es_url: Elasticsearch 服务 URL
+            index: 索引名称，默认 "ehs_documents"
+            title_boost: 标题字段加权，默认 "title^2"
+            query_type: 查询类型，默认 "best_fields"
+        """
         self.es_url = es_url
         self.index = index
         self.title_boost = title_boost
         self.query_type = query_type
-        self.client: Optional[AsyncElasticsearch] = None
+        self._client: Optional[AsyncElasticsearch] = None
 
     async def _get_client(self) -> AsyncElasticsearch:
-        """懒加载 Elasticsearch 客户端"""
-        if self.client is None:
-            self.client = AsyncElasticsearch(self.es_url)
-        return self.client
+        """懒加载 Elasticsearch 客户端。
 
-    async def close(self):
-        """关闭 Elasticsearch 连接"""
-        if self.client:
-            await self.client.close()
-            self.client = None
+        Returns:
+            AsyncElasticsearch 客户端实例
+        """
+        if self._client is None:
+            logger.info(f"Connecting to Elasticsearch: {self.es_url}")
+            self._client = AsyncElasticsearch(self.es_url)
+        return self._client
 
-    async def __aenter__(self):
-        """异步上下文管理器入口"""
+    async def close(self) -> None:
+        """关闭 Elasticsearch 连接。"""
+        if self._client:
+            logger.info("Closing Elasticsearch connection")
+            await self._client.close()
+            self._client = None
+
+    async def __aenter__(self) -> ESRetriever:
+        """异步上下文管理器入口。
+
+        Returns:
+            ESRetriever 实例
+        """
         await self._get_client()
         return self
 
-    async def __aexit__(self, exc_type, exc_val, exc_tb):
-        """异步上下文管理器出口"""
+    async def __aexit__(self, exc_type: type, exc_val: Exception, exc_tb: object) -> None:
+        """异步上下文管理器出口。
+
+        Args:
+            exc_type: 异常类型
+            exc_val: 异常值
+            exc_tb: 异常回溯
+        """
         await self.close()
 
     async def search(self, query: str, top_k: int = DEFAULT_TOP_K) -> list[Document]:
-        """
-        检索文档
+        """检索文档。
 
         Args:
             query: 搜索查询
@@ -67,8 +111,8 @@ class ESRetriever(BaseRetriever):
             TimeoutError: 请求超时
         """
         # 输入验证
-        if top_k <= 0:
-            raise ValueError(f"top_k 必须大于 0，当前值：{top_k}")
+        validated_top_k = self._validate_top_k(top_k)
+        start_time = time.time()
 
         try:
             client = await self._get_client()
@@ -78,15 +122,19 @@ class ESRetriever(BaseRetriever):
                     "multi_match": {
                         "query": query,
                         "fields": [self.title_boost, DEFAULT_CONTENT_FIELD],
-                        "type": self.query_type
-                    }
+                        "type": self.query_type,
+                    },
                 },
-                size=top_k
+                size=validated_top_k,
             )
         except (ConnectionError, ConnectionTimeout) as e:
+            logger.error(f"Elasticsearch connection error: {e}")
             raise
         except Exception as e:
+            logger.error(f"Elasticsearch search error: {e}")
             raise ConnectionError(f"Elasticsearch 请求失败：{str(e)}")
+        finally:
+            self._log_search(query, validated_top_k, start_time)
 
         # 安全访问字段，处理缺失 content 的情况
         return [
@@ -94,7 +142,7 @@ class ESRetriever(BaseRetriever):
                 id=hit.get("_id", ""),
                 content=hit.get("_source", {}).get(DEFAULT_CONTENT_FIELD, ""),
                 score=hit.get("_score", 0.0),
-                source="es"
+                source="es",
             )
             for hit in response.get("hits", {}).get("hits", [])
         ]

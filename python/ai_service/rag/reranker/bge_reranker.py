@@ -1,47 +1,63 @@
-"""
-BGE Reranker 重排序模型
-对检索结果进行精排序
-"""
+# python/ai_service/rag/reranker/bge_reranker.py
+"""BGE Reranker 重排序模型 - 对检索结果进行精排序。"""
+from __future__ import annotations
+
 import logging
 from typing import List, Optional
+
 from sentence_transformers import CrossEncoder
+
 from ai_service.rag.retrievers.base import Document
 
 logger = logging.getLogger(__name__)
 
 # 常量定义
-DEFAULT_RERANK_MODEL = "BAAI/bge-reranker-large"
-DEFAULT_TOP_K = 10
-RERANK_TIMEOUT = 30  # 秒
+DEFAULT_RERANK_MODEL: str = "BAAI/bge-reranker-large"
+DEFAULT_TOP_K: int = 10
+RERANK_TIMEOUT: int = 30  # 秒
 
 
 class BGEReranker:
-    """
-    BGE Reranker 重排序模型
+    """BGE Reranker 重排序模型。
 
     使用 CrossEncoder 对查询 - 文档对进行精细评分，
     提高检索结果的相关性。
+
+    Attributes:
+        model_name: 重排序模型名称
+
+    Example:
+        >>> reranker = BGEReranker()
+        >>> reranked = await reranker.rerank("消防安全", documents, top_k=10)
     """
 
-    def __init__(self, model_name: str = DEFAULT_RERANK_MODEL):
+    def __init__(self, model_name: str = DEFAULT_RERANK_MODEL) -> None:
+        """初始化 BGE Reranker。
+
+        Args:
+            model_name: 模型名称，默认 "BAAI/bge-reranker-large"
+        """
         self.model_name = model_name
-        self.model: Optional[CrossEncoder] = None
+        self._model: Optional[CrossEncoder] = None
 
     def _get_model(self) -> CrossEncoder:
-        """懒加载模型"""
-        if self.model is None:
+        """懒加载模型。
+
+        Returns:
+            CrossEncoder 模型实例
+        """
+        if self._model is None:
             logger.info(f"Loading reranker model: {self.model_name}")
-            self.model = CrossEncoder(self.model_name)
-        return self.model
+            self._model = CrossEncoder(self.model_name)
+        return self._model
 
     async def rerank(
         self,
         query: str,
         documents: List[Document],
-        top_k: int = DEFAULT_TOP_K
+        top_k: int = DEFAULT_TOP_K,
     ) -> List[Document]:
-        """
-        对文档进行重排序
+        """对文档进行重排序。
 
         Args:
             query: 查询文本
@@ -50,6 +66,9 @@ class BGEReranker:
 
         Returns:
             重排序后的文档列表
+
+        Raises:
+            ValueError: 当 top_k <= 0 时抛出
         """
         if not documents:
             return []
@@ -70,7 +89,7 @@ class BGEReranker:
             ranked_docs = sorted(
                 zip(documents, scores),
                 key=lambda x: x[1],
-                reverse=True
+                reverse=True,
             )
 
             # 更新文档分数并返回 top_k
@@ -79,7 +98,7 @@ class BGEReranker:
                     id=doc.id,
                     content=doc.content,
                     score=float(score),
-                    source=doc.source
+                    source=doc.source,
                 )
                 for doc, score in ranked_docs[:top_k]
             ]
