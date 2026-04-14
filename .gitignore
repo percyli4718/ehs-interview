@@ -1,0 +1,43 @@
+# Git Worktrees
+.worktrees/
+worktrees/
+
+# Java
+target/
+*.class
+*.jar
+!pom.xml
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+*.pyo
+
+# Node
+node_modules/
+build/
+dist/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Local
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test & Coverage
+coverage/
+*.lcov
+.nyc_output/
+
+# Build outputs
+ehs-interview-project/
