@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: ehs-backend
+
+  cloud:
+    gateway:
+      routes:
+        - id: api-route
+          uri: lb://api-service
+          predicates:
+            - Path=/api/**
+
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+
+server:
+  port: 8080
+
+# gRPC 客户端配置（Python AI 服务）
+grpc:
+  client:
+    ai-service:
+      address: "static://localhost:50051"
+      negotiation-type: PLAINTEXT
+
+# 日志配置
+logging:
+  level:
+    root: INFO
+    com.ehs: DEBUG
+    net.devh.grpc: DEBUG
