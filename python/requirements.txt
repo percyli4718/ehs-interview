@@ -14,3 +14,7 @@ pytest-mock>=3.15.1
 
 # Graph Database
 neo4j>=5.14.0
+
+# LLMOps Evaluation
+ragas>=0.1.0
+datasets>=2.14.0
