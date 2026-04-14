@@ -66,7 +66,10 @@ class ESRetriever(BaseRetriever):
         """
         if self._client is None:
             logger.info(f"Connecting to Elasticsearch: {self.es_url}")
-            self._client = AsyncElasticsearch(self.es_url)
+            self._client = AsyncElasticsearch(
+                self.es_url,
+                headers={"accept": "application/vnd.elasticsearch+json; compatible-with=8"},
+            )
         return self._client
 
     async def close(self) -> None:

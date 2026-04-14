@@ -98,7 +98,6 @@ class Neo4jRetriever(BaseRetriever):
                     self.cypher_query,
                     query=query,
                     limit=validated_top_k,
-                    timeout=QUERY_TIMEOUT,
                 )
 
                 documents = [
