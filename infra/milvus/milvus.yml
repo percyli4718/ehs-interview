@@ -1,0 +1,33 @@
+# Milvus 配置文件
+# 用于 Milvus 2.x  standalone 模式
+
+# 日志配置
+logger:
+  level: info
+  format: text
+
+# 服务配置
+serverConfig:
+  address: 0.0.0.0
+  port: 19530
+
+# 存储配置
+storage:
+  type: minio
+  minio:
+    address: minio
+    port: 9000
+    accessKey: minioadmin
+    secretKey: minioadmin
+    useSSL: false
+    bucketPrefix: milvus
+
+# etcd 配置
+etcd:
+  endpoints:
+    - etcd:2379
+  rootPath: by-dev
+
+# 消息流配置
+mq:
+  type: rocksmq
