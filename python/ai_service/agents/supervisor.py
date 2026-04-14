@@ -28,6 +28,11 @@ def supervisor_node(state: AgentState) -> AgentState:
     """
     iteration_count = state.get("iteration_count", 0)
 
+    # COMPLETED 状态直接结束
+    if state["current_state"] == TaskState.COMPLETED:
+        logger.info(f"Task {state['task_id']} completed")
+        return state
+
     # 检查是否超过最大迭代次数
     if iteration_count >= MAX_ITERATIONS:
         logger.warning(f"Task {state['task_id']} exceeded max iterations ({MAX_ITERATIONS})")
@@ -70,7 +75,15 @@ def supervisor_node(state: AgentState) -> AgentState:
                 "iteration_count": iteration_count + 1
             }
 
-    # 增加迭代计数
+    # COMPLETED 状态直接结束（防止重复执行）
+    if state["current_state"] == TaskState.COMPLETED:
+        logger.info(f"Task {state['task_id']} already completed")
+        return state
+
+    # 其他状态（PERCEIVING, DECIDING, EXECUTING, 或四级 Agent 状态）
+    # 只增加迭代计数，状态由业务节点返回时设置
+    # route_by_state 会根据当前状态路由到对应的业务节点
+    logger.debug(f"Task {state['task_id']} 状态：{state['current_state']}, 迭代：{iteration_count + 1}")
     return {
         **state,
         "iteration_count": iteration_count + 1

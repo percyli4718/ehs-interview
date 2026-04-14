@@ -14,7 +14,7 @@ async def check_elasticsearch() -> bool:
 
         es = AsyncElasticsearch(es_config.url)
         try:
-            await es.ping()
+            await asyncio.wait_for(es.ping(), timeout=5.0)
             return True
         finally:
             await es.close()
@@ -25,18 +25,35 @@ async def check_elasticsearch() -> bool:
 async def check_milvus() -> bool:
     """检查 Milvus 连接"""
     try:
-        from pymilvus import MilvusClient
+        from pymilvus import MilvusClient, exceptions
         from ai_service.config import milvus_config
 
-        client = MilvusClient(milvus_config.uri)
+        # 先快速检查网络连通性
         try:
-            # 尝试列出集合
-            await asyncio.get_event_loop().run_in_executor(
-                None, lambda: client.list_collections()
+            # 使用 asyncio 的 wait_for 包装整个客户端创建和测试过程
+            client = await asyncio.wait_for(
+                asyncio.get_event_loop().run_in_executor(
+                    None, lambda: MilvusClient(milvus_config.uri, timeout=3)
+                ),
+                timeout=5.0
             )
-            return True
-        finally:
-            client.close()
+            try:
+                await asyncio.wait_for(
+                    asyncio.get_event_loop().run_in_executor(
+                        None, lambda: client.list_collections()
+                    ),
+                    timeout=5.0
+                )
+                return True
+            finally:
+                client.close()
+        except asyncio.TimeoutError:
+            return False
+        except Exception:
+            return False
+    except ImportError:
+        # pymilvus 未安装
+        return False
     except Exception:
         return False
 
@@ -52,7 +69,7 @@ async def check_neo4j() -> bool:
             auth=(neo4j_config.user, neo4j_config.password)
         )
         try:
-            await driver.verify_connectivity()
+            await asyncio.wait_for(driver.verify_connectivity(), timeout=5.0)
             return True
         finally:
             await driver.close()

@@ -117,7 +117,7 @@ class AgentState(TypedDict):
     """
     task_id: str
     current_state: TaskState
-    messages: Annotated[Sequence[str], operator.add]  # 消息历史（累积）
+    messages: Sequence[str]  # 消息历史（由节点负责累积）
     context: Dict[str, Any]
     iteration_count: int
     error: Optional[str]

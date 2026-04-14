@@ -89,6 +89,8 @@ class GraphRAGService:
         """
         同步检索（用于同步调用场景）
 
+        在 FastAPI 异步环境中，使用 asyncio.new_event_loop() 创建独立循环
+
         Args:
             query: 检索查询
             top_k: 返回文档数量
@@ -96,13 +98,13 @@ class GraphRAGService:
         Returns:
             重排序后的 Top-K 文档
         """
+        # 总是创建新的事件循环，避免与 FastAPI 的事件循环冲突
+        loop = asyncio.new_event_loop()
         try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
-
-        return loop.run_until_complete(self.retrieve(query, top_k))
+            return loop.run_until_complete(self.retrieve(query, top_k))
+        finally:
+            loop.close()
 
     async def _search_with_timeout(
         self,
