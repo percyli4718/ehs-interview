@@ -1,0 +1,90 @@
+"""
+BGE Reranker 重排序模型
+对检索结果进行精排序
+"""
+import logging
+from typing import List, Optional
+from sentence_transformers import CrossEncoder
+from ai_service.rag.retrievers.base import Document
+
+logger = logging.getLogger(__name__)
+
+# 常量定义
+DEFAULT_RERANK_MODEL = "BAAI/bge-reranker-large"
+DEFAULT_TOP_K = 10
+RERANK_TIMEOUT = 30  # 秒
+
+
+class BGEReranker:
+    """
+    BGE Reranker 重排序模型
+
+    使用 CrossEncoder 对查询 - 文档对进行精细评分，
+    提高检索结果的相关性。
+    """
+
+    def __init__(self, model_name: str = DEFAULT_RERANK_MODEL):
+        self.model_name = model_name
+        self.model: Optional[CrossEncoder] = None
+
+    def _get_model(self) -> CrossEncoder:
+        """懒加载模型"""
+        if self.model is None:
+            logger.info(f"Loading reranker model: {self.model_name}")
+            self.model = CrossEncoder(self.model_name)
+        return self.model
+
+    async def rerank(
+        self,
+        query: str,
+        documents: List[Document],
+        top_k: int = DEFAULT_TOP_K
+    ) -> List[Document]:
+        """
+        对文档进行重排序
+
+        Args:
+            query: 查询文本
+            documents: 待排序的文档列表
+            top_k: 返回前 K 个文档
+
+        Returns:
+            重排序后的文档列表
+        """
+        if not documents:
+            return []
+
+        if top_k <= 0:
+            raise ValueError(f"top_k must be positive, got {top_k}")
+
+        try:
+            model = self._get_model()
+
+            # 构建查询 - 文档对
+            pairs = [(query, doc.content) for doc in documents]
+
+            # 获取相关性分数
+            scores = model.predict(pairs)
+
+            # 关联文档和分数
+            ranked_docs = sorted(
+                zip(documents, scores),
+                key=lambda x: x[1],
+                reverse=True
+            )
+
+            # 更新文档分数并返回 top_k
+            return [
+                Document(
+                    id=doc.id,
+                    content=doc.content,
+                    score=float(score),
+                    source=doc.source
+                )
+                for doc, score in ranked_docs[:top_k]
+            ]
+
+        except Exception as e:
+            logger.error(f"Rerank failed: {e}")
+            # 降级：返回原始文档（按原始分数排序）
+            return sorted(documents, key=lambda d: d.score, reverse=True)[:top_k]
