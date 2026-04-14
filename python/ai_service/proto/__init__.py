@@ -1,0 +1,1 @@
+# AI Service Proto package

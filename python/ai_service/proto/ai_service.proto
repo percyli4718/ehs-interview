@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package ai_service;
+
+service GraphRAGService {
+    rpc Retrieve(RetrieveRequest) returns (RetrieveResponse);
+    rpc IngestDocument(IngestRequest) returns (IngestResponse);
+}
+
+message RetrieveRequest {
+    string query = 1;
+    int32 top_k = 2;
+    repeated string sources = 3;
+}
+
+message Document {
+    string id = 1;
+    string content = 2;
+    float score = 3;
+    string source = 4;
+}
+
+message RetrieveResponse {
+    repeated Document documents = 1;
+    float latency_ms = 2;
+    map<string, int32> source_counts = 3;
+}
+
+message IngestRequest {
+    string document_id = 1;
+    string title = 2;
+    string content = 3;
+    string doc_type = 4;
+}
+
+message IngestResponse {
+    bool success = 1;
+    int32 chunks_created = 2;
+}
