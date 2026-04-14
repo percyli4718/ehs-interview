@@ -47,13 +47,28 @@ def supervisor_node(state: AgentState) -> AgentState:
         }
 
     # PENDING 状态自动转移到 PERCEIVING（启动工作流）
+    # 或者转移到 RISK_PERCEPTION（启动四级 Agent 流程）
     if state["current_state"] == TaskState.PENDING:
-        logger.info(f"Task {state['task_id']} starting workflow: PENDING -> PERCEIVING")
-        return {
-            **state,
-            "current_state": TaskState.PERCEIVING,
-            "iteration_count": iteration_count + 1
-        }
+        # 检查上下文是否包含传感器数据，如果有则启动四级 Agent 流程
+        context = state.get("context", {})
+        sensor_data = context.get("sensor_data", {})
+
+        if sensor_data:
+            # 有传感器数据，启动四级 Agent 流程
+            logger.info(f"Task {state['task_id']} 启动四级 Agent 流程：PENDING -> RISK_PERCEPTION")
+            return {
+                **state,
+                "current_state": TaskState.RISK_PERCEPTION,
+                "iteration_count": iteration_count + 1
+            }
+        else:
+            # 无传感器数据，启动旧流程
+            logger.info(f"Task {state['task_id']} 启动标准流程：PENDING -> PERCEIVING")
+            return {
+                **state,
+                "current_state": TaskState.PERCEIVING,
+                "iteration_count": iteration_count + 1
+            }
 
     # 增加迭代计数
     return {

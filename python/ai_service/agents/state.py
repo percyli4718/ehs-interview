@@ -25,25 +25,44 @@ class TaskState(str, Enum):
         EXECUTING: 任务执行中 - Agent 正在执行具体操作
         COMPLETED: 任务已完成 - 任务执行成功，等待关闭
         CLOSED: 任务已关闭 - 任务已归档，生命周期结束
+
+        # 四级 Agent 业务状态
+        RISK_PERCEPTION: 风险感知 - 传感器数据分析、事故类型识别
+        PLAN_RETRIEVAL: 预案检索 - 调用 GraphRAG 检索应急预案
+        PATH_PLANNING: 路径规划 - 计算最优疏散/救援路径
+        RESOURCE_DISPATCH: 资源调度 - 生成资源调度清单
     """
 
-    PENDING = "pending"           # 等待处理
-    PERCEIVING = "perceiving"     # 环境感知中
-    DECIDING = "deciding"         # 决策制定中
-    EXECUTING = "executing"       # 任务执行中
-    COMPLETED = "completed"       # 任务已完成
-    CLOSED = "closed"             # 任务已关闭（归档）
+    PENDING = "pending"             # 等待处理
+    PERCEIVING = "perceiving"       # 环境感知中
+    DECIDING = "deciding"           # 决策制定中
+    EXECUTING = "executing"         # 任务执行中
+    COMPLETED = "completed"         # 任务已完成
+    CLOSED = "closed"               # 任务已关闭（归档）
+
+    # 四级 Agent 业务状态
+    RISK_PERCEPTION = "risk_perception"       # 风险感知
+    PLAN_RETRIEVAL = "plan_retrieval"         # 预案检索
+    PATH_PLANNING = "path_planning"           # 路径规划
+    RESOURCE_DISPATCH = "resource_dispatch"   # 资源调度
 
 
 # 状态转移表（定义每个状态的合法下一状态）
 # 支持回退机制：允许在感知/决策/执行阶段根据情况回退到前一阶段
+# 四级 Agent 流程：RISK_PERCEPTION -> PLAN_RETRIEVAL -> PATH_PLANNING -> RESOURCE_DISPATCH -> COMPLETED
 STATE_TRANSITIONS: Dict[TaskState, List[TaskState]] = {
-    TaskState.PENDING: [TaskState.PERCEIVING],
+    TaskState.PENDING: [TaskState.PERCEIVING, TaskState.RISK_PERCEPTION],
     TaskState.PERCEIVING: [TaskState.DECIDING, TaskState.PENDING],  # 可回退
     TaskState.DECIDING: [TaskState.EXECUTING, TaskState.PERCEIVING],  # 可回退重新感知
     TaskState.EXECUTING: [TaskState.COMPLETED, TaskState.DECIDING],  # 可回退重新决策
     TaskState.COMPLETED: [TaskState.CLOSED],
     TaskState.CLOSED: [],  # 终止状态
+
+    # 四级 Agent 业务状态转移
+    TaskState.RISK_PERCEPTION: [TaskState.PLAN_RETRIEVAL],
+    TaskState.PLAN_RETRIEVAL: [TaskState.PATH_PLANNING],
+    TaskState.PATH_PLANNING: [TaskState.RESOURCE_DISPATCH],
+    TaskState.RESOURCE_DISPATCH: [TaskState.COMPLETED],
 }
 
 
