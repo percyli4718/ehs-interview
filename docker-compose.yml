@@ -201,6 +201,20 @@ services:
       ai-service:
         condition: service_started
 
+  # Frontend (Nginx)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ehs-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      java-backend:
+        condition: service_started
+      ai-service:
+        condition: service_started
+
 volumes:
   es_data:
   etcd_data:
