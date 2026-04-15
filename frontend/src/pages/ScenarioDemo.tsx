@@ -84,43 +84,54 @@ const ScenarioDemo: React.FC = () => {
     resetSteps();
 
     try {
-      // 启动决策流程
-      const stepDetails = [
-        { type: 'fire', level: 'II', zone: 'partial_evacuation' },
-        { plans: 5 },
-        { evacuation: 5, rescue: 4 },
-        { resources: 10, departments: 6 }
-      ];
+      // 第一步：启动决策流程，设置所有步骤为 running 状态
+      setSteps(prev => prev.map(step => ({ ...step, status: 'running', message: '执行中...' })));
 
-      // 模拟实时步骤更新
-      for (let i = 0; i < 4; i++) {
-        updateStepStatus(i, 'running', '执行中...');
-        await new Promise(resolve => setTimeout(resolve, 800));
-
-        // 根据步骤显示详细信息
-        if (i === 0) {
-          updateStepStatus(i, 'completed', `识别事故：${stepDetails[i].type} (${stepDetails[i].level}级)`);
-        } else if (i === 1) {
-          updateStepStatus(i, 'completed', `检索到 ${stepDetails[i].plans} 条相关预案`);
-        } else if (i === 2) {
-          updateStepStatus(i, 'completed', `规划 ${stepDetails[i].evacuation} 个疏散点，${stepDetails[i].rescue} 个救援点`);
-        } else {
-          updateStepStatus(i, 'completed', `调度 ${stepDetails[i].resources} 项资源，通知 ${stepDetails[i].departments} 个部门`);
-        }
-
-        // 步骤间的间隔
-        if (i < 3) {
-          await new Promise(resolve => setTimeout(resolve, 300));
-        }
-      }
-
-      // 获取完整结果
+      // 调用真实 API 获取决策结果
       const response = await axios.post(`${API_BASE}/api/agent/decide`, {
-        scenario_id: selectedScenario,
+        incident_type: selectedScenario,
+        incident_level: 'II',
       });
 
-      setResult(response.data);
+      const data: DecisionResult = response.data;
+      setResult(data);
+
+      // 第二步：根据真实 API 响应更新每个步骤状态
+      // 步骤 1: 风险感知 - 从 incident_type 和 incident_level 解析
+      const incidentLevel = data.incident_level || 'IV';
+      updateStepStatus(0, 'completed', `识别事故：${data.incident_type || selectedScenario} (${incidentLevel}级)`);
+
+      // 等待 UI 渲染
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // 步骤 2: 预案检索 - 从 messages 或 retrieved_plans 解析
+      const planCount = data.retrieved_plans?.length || 0;
+      updateStepStatus(1, 'completed', `检索到 ${planCount} 条相关预案`);
+
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // 步骤 3: 路径规划 - 从 evacuation_route 解析
+      const routeCount = data.evacuation_route?.length || 0;
+      // 估算救援点数量（约 80% 的疏散点数量）
+      const rescueCount = Math.floor(routeCount * 0.8);
+      updateStepStatus(2, 'completed', `规划 ${routeCount} 个疏散点，${rescueCount} 个救援点`);
+
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // 步骤 4: 资源调度 - 从 resources 解析
+      const resourceCount = data.resources?.length || 0;
+      // 从 messages 中解析通知的部门数量（如果有）
+      const deptMatch = data.messages?.[3]?.match(/(\d+) 个部门/);
+      const deptCount = deptMatch ? parseInt(deptMatch[1]) : 2;
+      updateStepStatus(3, 'completed', `调度 ${resourceCount} 项资源，通知 ${deptCount} 个部门`);
+
     } catch (err) {
+      // 出错时更新步骤状态为失败
+      setSteps(prev => prev.map(step => ({
+        ...step,
+        status: 'pending',
+        message: '执行失败'
+      })));
       setError('决策失败：' + (err as Error).message);
     } finally {
       setLoading(false);

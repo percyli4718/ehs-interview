@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from typing import Optional
 
@@ -59,8 +60,11 @@ class Neo4jRetriever(BaseRetriever):
         self.database = database
         self.cypher_query = cypher_query
         self._driver: Optional[AsyncGraphDatabase.driver] = None
-        # TODO: 从环境变量读取认证信息
-        self._auth: tuple[str, str] = ("neo4j", "ehs123456")
+        # 从环境变量读取认证信息，默认值仅用于本地开发
+        self._auth: tuple[str, str] = (
+            os.getenv("NEO4J_USERNAME", "neo4j"),
+            os.getenv("NEO4J_PASSWORD", "ehs123456")
+        )
 
     async def _get_driver(self) -> AsyncGraphDatabase.driver:
         """懒加载 Neo4j 驱动。
