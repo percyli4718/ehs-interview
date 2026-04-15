@@ -179,6 +179,10 @@ services:
       - MILVUS_URI=http://milvus:19530
       - NEO4J_URI=bolt://neo4j:7687
       - NEO4J_PASSWORD=ehs123456
+      - PIP_CACHE_DIR=/root/.cache/pip
+    volumes:
+      - /data/pip-cache:/root/.cache/pip
+      - /data/models:/models
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -197,6 +201,10 @@ services:
       - "8080:8080"
     environment:
       - GRPC_AI_SERVICE_ADDRESS=ai-service:50051
+      - MAVEN_HOME=/root/.m2
+    volumes:
+      - /data/maven:/root/.m2
+      - /data/docker-cache/java-backend:/root/.cache
     depends_on:
       ai-service:
         condition: service_started
@@ -209,6 +217,8 @@ services:
     container_name: ehs-frontend
     ports:
       - "80:80"
+    volumes:
+      - /data/docker-cache/frontend:/var/cache/nginx
     depends_on:
       java-backend:
         condition: service_started

@@ -1,6 +1,10 @@
 # EHS Java Backend Service
 FROM eclipse-temurin:17-jdk-alpine
 
+# 配置 Maven 使用阿里云镜像并保存到/data 目录
+RUN mkdir -p /data/maven && ln -s /data/maven /root/.m2 && \
+    sed -i 's#https://repo.maven.apache.org/maven2#https://maven.aliyun.com/repository/central#g' /root/.m2/settings.xml 2>/dev/null || true
+
 WORKDIR /app
 
 # Copy Maven pom and download dependencies
