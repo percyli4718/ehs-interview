@@ -1,0 +1,32 @@
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: ehs-routing
+  namespace: ehs-system
+spec:
+  hosts:
+    - "ehs.local"
+    - "localhost"
+  gateways:
+    - ehs-gateway
+  http:
+    # API requests route to Java Backend
+    - match:
+        - uri:
+            prefix: /api/
+      route:
+        - destination:
+            host: ehs-java-backend.ehs-system.svc.cluster.local
+            port:
+              number: 8080
+      timeout: 60s
+      retries:
+        attempts: 3
+        perTryTimeout: 20s
+        retryOn: 5xx,reset,connect-failure
+    # Root path routes to Frontend
+    - route:
+        - destination:
+            host: ehs-frontend.ehs-system.svc.cluster.local
+            port:
+              number: 80

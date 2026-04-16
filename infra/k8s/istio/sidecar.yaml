@@ -1,0 +1,22 @@
+apiVersion: networking.istio.io/v1beta1
+kind: Sidecar
+metadata:
+  name: default-sidecar
+  namespace: ehs-system
+spec:
+  workloadSelector:
+    labels:
+      component: api
+  egress:
+    - hosts:
+        - "./ehs-ai-service"
+        - "./ehs-java-backend"
+        - "ehs-system/ehs-elasticsearch"
+        - "ehs-system/ehs-milvus"
+        - "ehs-system/ehs-neo4j"
+        - "istio-system/*"
+  ingress:
+    - port:
+        number: 8080
+        protocol: HTTP
+        name: http
