@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ehs-system
+
+resources:
+  - ../base
+  - postgres-statefulset.yaml
+  - redis-deployment.yaml
+  - es-statefulset.yaml
+  - milvus-deployment.yaml
+  - neo4j-deployment.yaml
+  - java-backend-deployment.yaml
+  - ai-service-deployment.yaml
+  - frontend-deployment.yaml

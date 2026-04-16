@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ehs-java-backend
+  namespace: ehs-system
+  labels:
+    app: ehs-java-backend
+    component: api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ehs-java-backend
+  template:
+    metadata:
+      labels:
+        app: ehs-java-backend
+        component: api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/actuator/prometheus"
+    spec:
+      containers:
+        - name: java-backend
+          image: ehs-java-backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: AI_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: AI_SERVICE_URL
+            - name: GRPC_AI_SERVICE_ADDRESS
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: GRPC_AI_SERVICE_ADDRESS
+          resources:
+            requests:
+              cpu: 1000m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 120
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehs-java-backend
+  namespace: ehs-system
+spec:
+  selector:
+    app: ehs-java-backend
+  ports:
+    - port: 8080
+      targetPort: 8080
+      name: http
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ehs-java-backend-hpa
+  namespace: ehs-system
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ehs-java-backend
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

@@ -1,0 +1,183 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ehs-milvus
+  namespace: ehs-system
+  labels:
+    app: ehs-milvus
+    component: vector-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ehs-milvus
+  template:
+    metadata:
+      labels:
+        app: ehs-milvus
+        component: vector-db
+    spec:
+      containers:
+        - name: milvus
+          image: milvusdb/milvus:v2.3.0
+          command: ["milvus", "run", "standalone"]
+          ports:
+            - containerPort: 19530
+              name: grpc
+            - containerPort: 9091
+              name: metrics
+          env:
+            - name: ETCD_ENDPOINTS
+              value: "ehs-etcd.ehs-system.svc.cluster.local:2379"
+            - name: MINIO_ADDRESS
+              value: "ehs-minio.ehs-system.svc.cluster.local:9000"
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              cpu: 1000m
+              memory: 4Gi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9091
+            initialDelaySeconds: 90
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9091
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          volumeMounts:
+            - name: milvus-data
+              mountPath: /var/lib/milvus
+      volumes:
+        - name: milvus-data
+          persistentVolumeClaim:
+            claimName: milvus-data-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehs-milvus
+  namespace: ehs-system
+spec:
+  selector:
+    app: ehs-milvus
+  ports:
+    - port: 19530
+      targetPort: 19530
+      name: grpc
+    - port: 9091
+      targetPort: 9091
+      name: metrics
+---
+# etcd for Milvus
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ehs-etcd
+  namespace: ehs-system
+  labels:
+    app: ehs-etcd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ehs-etcd
+  template:
+    metadata:
+      labels:
+        app: ehs-etcd
+    spec:
+      containers:
+        - name: etcd
+          image: quay.io/coreos/etcd:v3.5.10
+          command:
+            - etcd
+            - "-advertise-client-urls=http://127.0.0.1:2379"
+            - "-listen-client-urls=http://0.0.0.0:2379"
+            - "--data-dir=/etcd"
+            - "--auto-compaction-mode=revision"
+            - "--auto-compaction-retention=1000"
+          ports:
+            - containerPort: 2379
+              name: client
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehs-etcd
+  namespace: ehs-system
+spec:
+  selector:
+    app: ehs-etcd
+  ports:
+    - port: 2379
+      targetPort: 2379
+      name: client
+---
+# MinIO for Milvus
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ehs-minio
+  namespace: ehs-system
+  labels:
+    app: ehs-minio
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ehs-minio
+  template:
+    metadata:
+      labels:
+        app: ehs-minio
+    spec:
+      containers:
+        - name: minio
+          image: minio/minio:RELEASE.2023-12-20T01-00-02Z
+          command: ["minio", "server", "/minio_data", "--console-address", ":9001"]
+          ports:
+            - containerPort: 9000
+              name: api
+            - containerPort: 9001
+              name: console
+          env:
+            - name: MINIO_ROOT_USER
+              value: minioadmin
+            - name: MINIO_ROOT_PASSWORD
+              value: minioadmin
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehs-minio
+  namespace: ehs-system
+spec:
+  selector:
+    app: ehs-minio
+  ports:
+    - port: 9000
+      targetPort: 9000
+      name: api
+    - port: 9001
+      targetPort: 9001
+      name: console

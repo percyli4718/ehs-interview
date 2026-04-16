@@ -1,0 +1,145 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ehs-ai-service
+  namespace: ehs-system
+  labels:
+    app: ehs-ai-service
+    component: ai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ehs-ai-service
+  template:
+    metadata:
+      labels:
+        app: ehs-ai-service
+        component: ai
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: ai-service
+          image: ehs-ai-service:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "uvicorn", "ai_service.server:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - containerPort: 8000
+              name: http
+            - containerPort: 50051
+              name: grpc
+          env:
+            - name: ES_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: ES_URL
+            - name: ES_INDEX
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: ES_INDEX
+            - name: ES_TIMEOUT
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: ES_TIMEOUT
+            - name: MILVUS_URI
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: MILVUS_URI
+            - name: MILVUS_COLLECTION
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: MILVUS_COLLECTION
+            - name: MILVUS_TIMEOUT
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: MILVUS_TIMEOUT
+            - name: NEO4J_URI
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: NEO4J_URI
+            - name: NEO4J_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: NEO4J_USER
+            - name: NEO4J_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: NEO4J_PASSWORD
+            - name: NEO4J_DATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: NEO4J_DATABASE
+            - name: SERVER_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: SERVER_HOST
+            - name: SERVER_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: SERVER_PORT
+            - name: LANGFUSE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: LANGFUSE_URL
+            - name: MLFLOW_TRACKING_URI
+              valueFrom:
+                configMapKeyRef:
+                  name: ehs-config
+                  key: MLFLOW_TRACKING_URI
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              cpu: 1500m
+              memory: 4Gi
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      volumes:
+        - name: models
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehs-ai-service
+  namespace: ehs-system
+spec:
+  selector:
+    app: ehs-ai-service
+  ports:
+    - port: 8000
+      targetPort: 8000
+      name: http
+    - port: 50051
+      targetPort: 50051
+      name: grpc

@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ehs-redis
+  namespace: ehs-system
+  labels:
+    app: ehs-redis
+    component: cache
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ehs-redis
+  template:
+    metadata:
+      labels:
+        app: ehs-redis
+        component: cache
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          ports:
+            - containerPort: 6379
+              name: redis
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+      volumes:
+        - name: redis-data
+          persistentVolumeClaim:
+            claimName: redis-data-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehs-redis
+  namespace: ehs-system
+spec:
+  selector:
+    app: ehs-redis
+  ports:
+    - port: 6379
+      targetPort: 6379
+      name: redis
