@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ehs-system
+  labels:
+    name: ehs-system
+    istio-injection: enabled
