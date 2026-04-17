@@ -14,7 +14,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: milvus-data-pvc
-  namespace: eh-system
+  namespace: ehs-system
 spec:
   accessModes: [ReadWriteOnce]
   resources:
