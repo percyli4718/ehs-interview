@@ -1,7 +1,7 @@
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
-  name: ehs-routing
+  name: ehs-vs
   namespace: ehs-system
 spec:
   hosts:
@@ -10,6 +10,20 @@ spec:
   gateways:
     - ehs-gateway
   http:
+    # AI API requests route to Python AI Service (more specific, must be before /api)
+    - match:
+        - uri:
+            prefix: /api/ai
+      route:
+        - destination:
+            host: ehs-ai-service.ehs-system.svc.cluster.local
+            port:
+              number: 8000
+      timeout: 300s
+      retries:
+        attempts: 2
+        perTryTimeout: 150s
+        retryOn: 5xx,reset,connect-failure
     # API requests route to Java Backend
     - match:
         - uri:
@@ -24,7 +38,7 @@ spec:
         attempts: 3
         perTryTimeout: 20s
         retryOn: 5xx,reset,connect-failure
-    # Root path routes to Frontend
+    # Root path routes to Frontend (catch-all)
     - route:
         - destination:
             host: ehs-frontend.ehs-system.svc.cluster.local

@@ -11,10 +11,13 @@ spec:
     - hosts:
         - "./ehs-ai-service"
         - "./ehs-java-backend"
-        - "ehs-system/ehs-elasticsearch"
-        - "ehs-system/ehs-milvus"
-        - "ehs-system/ehs-neo4j"
-        - "istio-system/*"
+        - "ehs-system/*.ehs-ai-service"
+        - "ehs-system/*.ehs-postgres"
+        - "ehs-system/*.ehs-redis"
+        - "ehs-system/*.ehs-elasticsearch"
+        - "ehs-system/*.ehs-milvus"
+        - "ehs-system/*.ehs-neo4j"
+        - "mesh"
   ingress:
     - port:
         number: 8080
