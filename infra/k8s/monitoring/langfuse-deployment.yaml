@@ -25,27 +25,24 @@ spec:
               name: http
           env:
             - name: DATABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  name: ehs-secrets
-                  key: postgres-url
+              value: "postgresql://postgres:ehs123456@ehs-postgres.ehs-system.svc.cluster.local:5432/langfuse"
             - name: SALT
               valueFrom:
                 secretKeyRef:
                   name: ehs-secrets
-                  key: langfuse-salt
+                  key: LANGFUSE_SALT
             - name: ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
                   name: ehs-secrets
-                  key: langfuse-encryption-key
+                  key: LANGFUSE_ENCRYPTION_KEY
             - name: NEXTAUTH_URL
-              value: "http://ehs-langfuse:3000"
+              value: "http://localhost:3001"
             - name: NEXTAUTH_SECRET
               valueFrom:
                 secretKeyRef:
                   name: ehs-secrets
-                  key: langfuse-nextauth-secret
+                  key: LANGFUSE_SECRET
           resources:
             requests:
               cpu: 200m

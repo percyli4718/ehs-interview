@@ -10,6 +10,8 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime
 import logging
 
+logger = logging.getLogger(__name__)
+
 from prometheus_client import Histogram, Counter, generate_latest, CONTENT_TYPE_LATEST
 
 try:
@@ -42,17 +44,17 @@ async def lifespan(app: FastAPI):
             public_key=langfuse_config.public_key,
             secret_key=langfuse_config.secret_key,
         )
-        logging.info(f"LangFuse initialized with host: {langfuse_config.url}")
+        logger.info(f"LangFuse initialized with host: {langfuse_config.url}")
     else:
         app.state.langfuse = None
-        logging.info("LangFuse tracing disabled or unavailable")
+        logger.info("LangFuse tracing disabled or unavailable")
     yield
     # 关闭时清理资源
     await app.state.graph_rag_service.close()
     # 关闭 LangFuse
     if app.state.langfuse is not None:
         app.state.langfuse.flush()
-        logging.info("LangFuse flushed and closed")
+        logger.info("LangFuse flushed and closed")
 
 
 app = FastAPI(
