@@ -97,7 +97,7 @@ spec:
           image: quay.io/coreos/etcd:v3.5.10
           command:
             - etcd
-            - "-advertise-client-urls=http://127.0.0.1:2379"
+            - "-advertise-client-urls=http://ehs-etcd.ehs-system.svc.cluster.local:2379"
             - "-listen-client-urls=http://0.0.0.0:2379"
             - "--data-dir=/etcd"
             - "--auto-compaction-mode=revision"
@@ -155,9 +155,15 @@ spec:
               name: console
           env:
             - name: MINIO_ROOT_USER
-              value: minioadmin
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: MINIO_ROOT_USER
             - name: MINIO_ROOT_PASSWORD
-              value: minioadmin
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: MINIO_ROOT_PASSWORD
           resources:
             requests:
               cpu: 100m

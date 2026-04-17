@@ -30,8 +30,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: ehs-secrets
-                  key: NEO4J_PASSWORD
-                # NEO4J_AUTH format: user/password
+                  key: NEO4J_AUTH
             - name: NEO4J_dbms_security_auth__enabled
               value: "true"
             - name: NEO4J_PLUGINS
