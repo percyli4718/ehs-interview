@@ -165,6 +165,31 @@ services:
       postgres:
         condition: service_healthy
 
+  # MLflow (实验追踪 + 模型注册)
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.0
+    container_name: ehs-mlflow
+    ports:
+      - "5000:5000"
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - BACKEND_STORE_URI=postgresql+psycopg2://postgres:ehs123456@postgres:5432/mlflow
+      - ARTIFACT_ROOT=/mlruns
+    volumes:
+      - mlflow_data:/mlruns
+    command: >
+      bash -c "
+        pip install psycopg2-binary sqlalchemy &&
+        mlflow server
+          --host 0.0.0.0
+          --port 5000
+          --backend-store-uri postgresql+psycopg2://postgres:ehs123456@postgres:5432/mlflow
+          --default-artifact-root /mlruns
+      "
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # ============ 应用层 ============
 
   # Python AI 服务 (待实现)
@@ -238,6 +263,7 @@ volumes:
   neo4j_logs:
   pg_data:
   redis_data:
+  mlflow_data:
 
 networks:
   default:
