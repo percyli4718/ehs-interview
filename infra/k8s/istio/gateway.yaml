@@ -12,5 +12,4 @@ spec:
         name: http
         protocol: HTTP
       hosts:
-        - "ehs.local"
-        - "localhost"
+        - "*"

@@ -27,7 +27,7 @@ spec:
     # API requests route to Java Backend
     - match:
         - uri:
-            prefix: /api/
+            prefix: /api
       route:
         - destination:
             host: ehs-java-backend.ehs-system.svc.cluster.local

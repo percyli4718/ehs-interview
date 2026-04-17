@@ -34,9 +34,9 @@ spec:
         http1MaxPendingRequests: 50
         http2MaxRequests: 500
     outlierDetection:
-      consecutive5xxErrors: 3
-      interval: 15s
-      baseEjectionTime: 60s
+      consecutive5xxErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
       maxEjectionPercent: 30
 ---
 apiVersion: networking.istio.io/v1beta1
