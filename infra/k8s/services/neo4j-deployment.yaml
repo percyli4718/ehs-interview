@@ -27,7 +27,11 @@ spec:
               name: browser
           env:
             - name: NEO4J_AUTH
-              value: "neo4j/ehs123456"
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: NEO4J_PASSWORD
+                # NEO4J_AUTH format: user/password
             - name: NEO4J_dbms_security_auth__enabled
               value: "true"
             - name: NEO4J_PLUGINS
