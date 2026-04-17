@@ -8,11 +8,17 @@ from enum import Enum
 
 class MetricType(str, Enum):
     """评估指标类型"""
+    # --- RAG metrics (used by RagasEvaluator) ---
     FAITHFULNESS = "faithfulness"      # 忠实度
     RECALL = "recall"                  # 召回率
     ANSWER_RELEVANCE = "answer_relevance"  # 答案相关性
     CONTEXT_PRECISION = "context_precision"  # 上下文精确度
     CONTEXT_RECALL = "context_recall"      # 上下文召回率
+
+    # --- Agent workflow metrics (used by AgentEvaluator) ---
+    TOOL_CALL_ACCURACY = "tool_call_accuracy"        # 工具调用准确度
+    WORKFLOW_COMPLETENESS = "workflow_completeness"  # 工作流完整度
+    RESPONSE_RELEVANCE = "response_relevance"        # 响应相关度
 
 
 @dataclass
