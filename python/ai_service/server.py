@@ -2,12 +2,14 @@
 FastAPI 服务器入口
 提供 AI 服务 HTTP API
 """
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from datetime import datetime
+
+from prometheus_client import Histogram, Counter, generate_latest, CONTENT_TYPE_LATEST
 
 from .config import server_config
 from .health import health_check
@@ -15,6 +17,7 @@ from .utils.logging_config import setup_logging
 from .utils.scenario_generator import list_scenarios, get_scenario, generate_random_scenario, scenario_to_dict
 from .agents.workflow import create_four_level_agent_workflow
 from .agents.state import AgentState, TaskState
+from .rag.graph_rag_service import GraphRAGService
 
 
 @asynccontextmanager
@@ -22,8 +25,11 @@ async def lifespan(app: FastAPI):
     """应用生命周期管理"""
     # 启动时初始化
     setup_logging(level="INFO", json_format=True)
+    # 初始化 GraphRAG 服务
+    app.state.graph_rag_service = GraphRAGService()
     yield
     # 关闭时清理资源
+    await app.state.graph_rag_service.close()
 
 
 app = FastAPI(
@@ -31,6 +37,40 @@ app = FastAPI(
     description="EHS 智能安保决策中台 - AI 服务",
     version=server_config.version,
     lifespan=lifespan
+)
+
+
+# ============ Prometheus 指标定义 ============
+
+RAG_LATENCY = Histogram(
+    'ai_rag_latency_seconds',
+    'RAG retrieval latency in seconds',
+    labelnames=['source']
+)
+RAG_REQUESTS = Counter(
+    'ai_rag_requests_total',
+    'Total RAG requests count',
+    labelnames=['source', 'status']
+)
+AGENT_WORKFLOW_LATENCY = Histogram(
+    'ai_agent_workflow_latency_seconds',
+    'Agent workflow latency',
+    labelnames=['workflow_type']
+)
+AGENT_DECISIONS = Counter(
+    'ai_agent_decisions_total',
+    'Agent decisions count',
+    labelnames=['type', 'status']
+)
+LLM_CALLS = Counter(
+    'ai_llm_calls_total',
+    'LLM API call count',
+    labelnames=['model']
+)
+LLM_TOKEN_USAGE = Counter(
+    'ai_llm_tokens_total',
+    'LLM token usage',
+    labelnames=['model', 'type']
 )
 
 
@@ -93,6 +133,53 @@ async def generate_random():
     return scenario_to_dict(scenario)
 
 
+# ============ GraphRAG 检索 API ============
+
+class RetrieveRequest(BaseModel):
+    """检索请求"""
+    query: str
+    top_k: int = 10
+    sources: List[str] = ["es", "milvus", "neo4j"]
+
+
+class RetrieveResponse(BaseModel):
+    """检索响应"""
+    documents: List[Dict[str, Any]]
+    latency_ms: float
+    total: int
+
+
+@app.post("/api/rag/retrieve", response_model=RetrieveResponse)
+async def rag_retrieve(request: RetrieveRequest):
+    """
+    GraphRAG 三路召回检索
+
+    同时调用 Elasticsearch、Milvus、Neo4j 三路检索，
+    然后 RRF 融合 + BGE 重排序
+    """
+    service: GraphRAGService = app.state.graph_rag_service
+
+    start_time = datetime.now()
+    documents = await service.retrieve(request.query, request.top_k)
+    latency_ms = (datetime.now() - start_time).total_seconds() * 1000
+
+    # Record Prometheus metrics
+    source_label = ",".join(request.sources) if request.sources else "all"
+    latency_s = latency_ms / 1000.0
+    RAG_LATENCY.labels(source=source_label).observe(latency_s)
+    status = "success" if documents else "no_results"
+    RAG_REQUESTS.labels(source=source_label, status=status).inc()
+
+    return {
+        "documents": [
+            {"id": doc.id, "content": doc.content, "score": doc.score, "source": doc.source}
+            for doc in documents
+        ],
+        "latency_ms": latency_ms,
+        "total": len(documents)
+    }
+
+
 # ============ 四级 Agent 决策 API ============
 
 class DecisionRequest(BaseModel):
@@ -121,7 +208,7 @@ async def agent_decide(request: DecisionRequest):
     """
     四级 Agent 决策接口
 
-    流程：
+    流程:
     1. 风险感知 → 2. 预案检索 → 3. 路径规划 → 4. 资源调度
     """
     # 构建初始状态
@@ -158,8 +245,14 @@ async def agent_decide(request: DecisionRequest):
 
     # 执行四级 Agent 工作流
     try:
+        workflow_start = datetime.now()
         workflow = create_four_level_agent_workflow()
         result = workflow.invoke(initial_state)
+
+        # Record Prometheus metrics
+        AGENT_WORKFLOW_LATENCY.labels(workflow_type="four_level").observe(
+            (datetime.now() - workflow_start).total_seconds()
+        )
 
         return {
             "task_id": result["task_id"],
@@ -173,3 +266,18 @@ async def agent_decide(request: DecisionRequest):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============ Prometheus 指标端点 ============
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus metrics endpoint"""
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+# ============ 服务器启动 ============
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)

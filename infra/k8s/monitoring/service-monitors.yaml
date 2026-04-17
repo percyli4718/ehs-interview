@@ -1,0 +1,59 @@
+# Note: ServiceMonitor 需要 Prometheus Operator CRD
+# 如果使用独立 Prometheus，通过 ConfigMap 配置（已在 prometheus.yaml 中实现）
+# 此文件保留为文档，说明如何在使用 Prometheus Operator 时配置
+
+# 当使用 Prometheus Operator 时，取消注释以下配置：
+# apiVersion: monitoring.coreos.com/v1
+# kind: ServiceMonitor
+# metadata:
+#   name: ehs-java-backend-monitor
+#   namespace: ehs-system
+# spec:
+#   selector:
+#     matchLabels:
+#       app: ehs-java-backend
+#   endpoints:
+#     - port: http
+#       path: /actuator/prometheus
+#       interval: 15s
+#
+# ---
+# apiVersion: monitoring.coreos.com/v1
+# kind: ServiceMonitor
+# metadata:
+#   name: ehs-ai-service-monitor
+#   namespace: ehs-system
+# spec:
+#   selector:
+#     matchLabels:
+#       app: ehs-ai-service
+#   endpoints:
+#     - port: http
+#       path: /metrics
+#       interval: 15s
+---
+# Python AI Service 健康检查指标
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ai-service-metrics
+  namespace: ehs-system
+data:
+  # Python 代码中添加 /metrics 端点
+  metrics_endpoint.py: |
+    """在 ai_service/server.py 中添加 Prometheus 指标"""
+    from prometheus_client import Histogram, Counter, generate_latest, CONTENT_TYPE_LATEST
+    from fastapi import Response
+    import time
+
+    # 指标定义
+    RAG_LATENCY = Histogram('ai_rag_latency_seconds', 'RAG 检索延迟（秒）', labelnames=['source'])
+    RAG_REQUESTS = Counter('ai_rag_requests_total', 'RAG 请求总数', labelnames=['source', 'status'])
+    AGENT_WORKFLOW_LATENCY = Histogram('ai_agent_workflow_latency_seconds', 'Agent 工作流延迟', labelnames=['workflow_type'])
+    AGENT_DECISIONS = Counter('ai_agent_decisions_total', 'Agent 决策总数', labelnames=['type', 'status'])
+    LLM_CALLS = Counter('ai_llm_calls_total', 'LLM 调用次数', labelnames=['model'])
+    LLM_TOKEN_USAGE = Counter('ai_llm_tokens_total', 'LLM Token 使用量', labelnames=['model', 'type'])
+
+    @app.get("/metrics")
+    async def metrics():
+        return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)

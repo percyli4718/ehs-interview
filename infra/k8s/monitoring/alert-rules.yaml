@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-alerts
+  namespace: ehs-system
+data:
+  alerts.yml: |
+    groups:
+      - name: ehs-alerts
+        rules:
+          # Java Pod 重启频繁
+          - alert: JavaPodFrequentRestarts
+            expr: increase(kube_pod_container_status_restarts_total{namespace="ehs-system",container="java-backend"}[5m]) > 3
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Java Pod 频繁重启（{{ $value }} 次/5分钟）"
+              description: "疑似 OOM，请检查内存使用"
+
+          # RAG 检索延迟过高
+          - alert: HighRagLatency
+            expr: histogram_quantile(0.99, rate(ai_rag_latency_seconds_bucket[5m])) > 60
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "RAG 检索 P99 延迟 {{ $value }}s"
+              description: "向量库/ES 性能瓶颈"
+
+          # 5xx 错误率过高
+          - alert: High5xxErrorRate
+            expr: rate(http_requests_total{status=~"5..",namespace="ehs-system"}[5m]) / rate(http_requests_total{namespace="ehs-system"}[5m]) > 0.05
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "5xx 错误率 {{ $value | humanizePercentage }}"
+              description: "服务间通信异常"
+
+          # LLM 幻觉检测（通过 Ragas 评分）
+          - alert: LLMFaithfulnessLow
+            expr: ragas_faithfulness_score < 0.7
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "LLM 忠实度评分 {{ $value }}"
+              description: "答案可能包含上下文中不存在的信息（幻觉）"
