@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neo4j
+  namespace: app
+  labels:
+    app.kubernetes.io/name: neo4j
+    app.kubernetes.io/part-of: ehs
+    app.kubernetes.io/version: "5.14"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: neo4j
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: neo4j
+        app.kubernetes.io/part-of: ehs
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: neo4j
+          image: neo4j:5.14
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 7687
+              name: bolt
+              protocol: TCP
+            - containerPort: 7474
+              name: browser
+              protocol: TCP
+          env:
+            - name: NEO4J_AUTH
+              value: "neo4j/ehs123456"
+            - name: NEO4J_PLUGINS
+              value: '["apoc"]'
+            - name: LANG
+              value: "C.UTF-8"
+            - name: LC_ALL
+              value: "C.UTF-8"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 7474
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 7474
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: neo4j-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: neo4j
+  namespace: app
+  labels:
+    app.kubernetes.io/name: neo4j
+    app.kubernetes.io/part-of: ehs
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: neo4j
+  ports:
+    - name: bolt
+      port: 7687
+      targetPort: 7687
+      protocol: TCP
+    - name: browser
+      port: 7474
+      targetPort: 7474
+      protocol: TCP
