@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import RAGSearch from './pages/RAGSearch';
 import Health from './pages/Health';
 import ScenarioDemo from './pages/ScenarioDemo';
+import Architecture from './pages/Architecture';
 
 const App: React.FC = () => {
   return (
@@ -15,6 +16,7 @@ const App: React.FC = () => {
               <Link to="/" className="hover:underline">RAG 检索</Link>
               <Link to="/demo" className="hover:underline">场景演示</Link>
               <Link to="/health" className="hover:underline">健康检查</Link>
+              <Link to="/arch" className="hover:underline">架构演示</Link>
             </div>
           </div>
         </nav>
@@ -24,6 +26,7 @@ const App: React.FC = () => {
             <Route path="/" element={<RAGSearch />} />
             <Route path="/demo" element={<ScenarioDemo />} />
             <Route path="/health" element={<Health />} />
+            <Route path="/arch" element={<Architecture />} />
           </Routes>
         </main>
       </div>
