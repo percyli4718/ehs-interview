@@ -31,3 +31,6 @@ prometheus-client>=0.19.0
 
 # LLMOps Tracing
 langfuse>=2.20.0
+
+# LLMOps Experiment Tracking
+mlflow>=2.9.0

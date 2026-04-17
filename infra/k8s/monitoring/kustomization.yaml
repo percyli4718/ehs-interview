@@ -10,3 +10,4 @@ resources:
   - alert-rules.yaml
   - service-monitors.yaml
   - langfuse-deployment.yaml
+  - mlflow-deployment.yaml

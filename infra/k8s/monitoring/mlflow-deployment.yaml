@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ehs-mlflow
+  namespace: ehs-system
+  labels:
+    app: ehs-mlflow
+    component: mlops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ehs-mlflow
+  template:
+    metadata:
+      labels:
+        app: ehs-mlflow
+        component: mlops
+    spec:
+      containers:
+        - name: mlflow
+          image: mlflow/mlflow:latest
+          command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--backend-store-uri", "postgresql://postgres:ehs123456@ehs-postgres:5432/mlflow", "--default-artifact-root", "/mlruns"]
+          ports:
+            - containerPort: 5000
+              name: http
+          env:
+            - name: MLFLOW_ARTIFACT_ROOT
+              value: "/mlruns"
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehs-mlflow
+  namespace: ehs-system
+spec:
+  selector:
+    app: ehs-mlflow
+  ports:
+    - port: 5000
+      targetPort: 5000
+      name: http
