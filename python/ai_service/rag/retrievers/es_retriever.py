@@ -33,7 +33,7 @@ class ESRetriever(BaseRetriever):
         query_type: 查询类型
 
     Example:
-        >>> async with ESRetriever("http://localhost:9200") as retriever:
+        >>> async with ESRetriever("http://elasticsearch:9200") as retriever:
         ...     results = await retriever.search("消防安全", top_k=10)
     """
 
@@ -68,7 +68,9 @@ class ESRetriever(BaseRetriever):
             logger.info(f"Connecting to Elasticsearch: {self.es_url}")
             self._client = AsyncElasticsearch(
                 self.es_url,
-                headers={"accept": "application/vnd.elasticsearch+json; compatible-with=8"},
+                request_timeout=60,
+                retry_on_timeout=True,
+                max_retries=3,
             )
         return self._client
 

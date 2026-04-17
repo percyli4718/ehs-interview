@@ -1,0 +1,52 @@
+<h2>当前代码覆盖分析</h2>
+<p class="subtitle">绿色 = 已有 | 红色 = 简历写了但代码未体现</p>
+
+<div class="cards">
+  <div class="card" data-choice="existing" onclick="toggleSelect(this)">
+    <div class="card-image" style="background: #e8f5e9; min-height: 200px; display: flex; align-items: center; justify-content: center;">
+      <div style="text-align: center; padding: 16px;">
+        <div style="font-size: 24px; margin-bottom: 8px;">✅ 已有</div>
+        <div style="font-size: 12px; color: #2e7d32; text-align: left; line-height: 1.8;">
+          <div>• Java 21 + Spring Cloud Gateway</div>
+          <div>• Python FastAPI + LangGraph Multi-Agent</div>
+          <div>• GraphRAG 三路召回 (ES+Milvus+Neo4j)</div>
+          <div>• Ragas LLMOps 评估框架</div>
+          <div>• Docker Compose 部署</div>
+          <div>• React + Vite 前端</div>
+          <div>• gRPC 异构通信</div>
+          <div>• COLA+DDD 架构</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>已有内容</h3>
+      <p>8 项核心能力已在代码中实现</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="missing" onclick="toggleSelect(this)">
+    <div class="card-image" style="background: #ffebee; min-height: 200px; display: flex; align-items: center; justify-content: center;">
+      <div style="text-align: center; padding: 16px;">
+        <div style="font-size: 24px; margin-bottom: 8px;">⚠️ 缺失</div>
+        <div style="font-size: 12px; color: #c62828; text-align: left; line-height: 1.8;">
+          <div>• Istio Service Mesh (无 K8s manifests)</div>
+          <div>• Kubernetes 部署配置 (仅 docker-compose)</div>
+          <div>• Prometheus + Grafana 可视化监控</div>
+          <div>• LangFuse 可观测性 (已注释)</div>
+          <div>• MLOps 模型训练/部署流水线</div>
+          <div>• CI/CD 流水线</div>
+          <div>• 压力测试/性能基准</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>简历写了但代码未体现</h3>
+      <p>7 项需要在代码中补充</p>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px; padding: 12px; background: #fff3e0; border-radius: 8px;">
+  <h3>面试风险</h3>
+  <p class="subtitle" style="color: #e65100;">面试官问 "Istio 怎么用的"、"监控怎么看" 时，代码无法佐证，会认为简历水分过大</p>
+</div>

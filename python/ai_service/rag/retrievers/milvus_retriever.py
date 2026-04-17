@@ -19,7 +19,7 @@ DEFAULT_TOP_K: int = 50
 DEFAULT_EMBEDDING_MODEL: str = "BAAI/bge-large-zh-v1.5"
 DEFAULT_EMBEDDING_DIMENSION: int = 1024
 SEARCH_TIMEOUT: int = 30  # 秒
-DEFAULT_MILVUS_URI: str = "http://localhost:19530"
+DEFAULT_MILVUS_URI: str = "http://milvus:19530"
 
 
 class MilvusRetriever(BaseRetriever):
@@ -34,7 +34,7 @@ class MilvusRetriever(BaseRetriever):
         embedding_model_name: 嵌入模型名称
 
     Example:
-        >>> async with MilvusRetriever("http://localhost:19530") as retriever:
+        >>> async with MilvusRetriever("http://milvus:19530") as retriever:
         ...     results = await retriever.search("消防安全规范", top_k=10)
     """
 
@@ -47,7 +47,7 @@ class MilvusRetriever(BaseRetriever):
         """初始化 Milvus 向量检索器。
 
         Args:
-            milvus_uri: Milvus 服务 URI，默认 "http://localhost:19530"
+            milvus_uri: Milvus 服务 URI，默认 "http://milvus:19530"
             collection: 集合名称，默认 "ehs_vectors"
             embedding_model: 嵌入模型名称，默认 "BAAI/bge-large-zh-v1.5"
         """

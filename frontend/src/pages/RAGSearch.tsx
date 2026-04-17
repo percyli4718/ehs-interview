@@ -20,7 +20,7 @@ const RAGSearch: React.FC = () => {
     setError('');
 
     try {
-      const response = await axios.post('http://localhost:8080/api/rag/retrieve', {
+      const response = await axios.post('/api/rag/retrieve', {
         query,
         top_k: 10,
         sources: ['es', 'milvus', 'neo4j']

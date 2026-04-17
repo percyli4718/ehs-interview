@@ -1,0 +1,95 @@
+<h2>Section 4: LLMOps + MLOps 完整方案</h2>
+<p class="subtitle">LangFuse + MLflow + Agent 评估框架</p>
+
+<div class="section">
+  <h3>LLMOps 三层架构</h3>
+  <pre style="background: #263238; color: #aed581; padding: 16px; border-radius: 6px; font-size: 12px; line-height: 1.8;">
+┌─────────────────────────────────────────────────────────┐
+│                    应用层                                 │
+│  用户请求 → LangGraph Agent → GraphRAG → 输出答案          │
+└───────────────────────┬─────────────────────────────────┘
+                        │ 三路异步回调
+    ┌───────────────────┼───────────────────┐
+    │                   │                   │
+┌───▼────────┐  ┌──────▼───────┐  ┌────────▼────────┐
+│  LangFuse  │  │   MLflow     │  │  Agent 评估框架   │
+│  (追踪)     │  │  (模型管理)   │  │  (质量门禁)       │
+│            │  │              │  │                  │
+│ • Trace     │  │ • LLM Run    │  │ • Ragas          │
+│ • Span     │  │ • Experiment │  │ • AgentEvals     │
+│ • Score    │  │ • Model Reg  │  │ • GAIA/AgentBench│
+│ • Feedback │  │ • Deploy     │  │ • CI 门禁         │
+└────────────┘  └──────────────┘  └──────────────────┘
+</pre>
+</div>
+
+<div class="section" style="margin-top: 12px;">
+  <h3>各组件职责分工</h3>
+  <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+    <tr style="background: #37474f; color: white;">
+      <th style="padding: 8px; text-align: left;">组件</th>
+      <th style="padding: 8px; text-align: left;">职责</th>
+      <th style="padding: 8px; text-align: left;">评估维度</th>
+      <th style="padding: 8px; text-align: left;">面试演示</th>
+    </tr>
+    <tr style="border-bottom: 1px solid #e0e0e0;">
+      <td style="padding: 8px;"><strong>LangFuse</strong></td>
+      <td style="padding: 8px;">全链路追踪、延迟分析、Token 消耗、用户反馈</td>
+      <td style="padding: 8px;">运维可观测性</td>
+      <td style="padding: 8px;">localhost:3001 看 trace</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #e0e0e0; background: #f5f5f5;">
+      <td style="padding: 8px;"><strong>MLflow</strong></td>
+      <td style="padding: 8px;">LLM 实验追踪、Prompt 版本管理、模型注册、性能对比</td>
+      <td style="padding: 8px;">模型管理</td>
+      <td style="padding: 8px;">localhost:5000 看实验对比</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #e0e0e0;">
+      <td style="padding: 8px;"><strong>Ragas</strong></td>
+      <td style="padding: 8px;">RAG 质量评估：忠实度、召回率、上下文精确度</td>
+      <td style="padding: 8px;">检索质量</td>
+      <td style="padding: 8px;">已有代码，启用即可</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #e0e0e0; background: #f5f5f5;">
+      <td style="padding: 8px;"><strong>AgentEvals</strong></td>
+      <td style="padding: 8px;">Agent 工作流评估：步骤完整性、工具调用正确性、反思次数</td>
+      <td style="padding: 8px;">Agent 智能度</td>
+      <td style="padding: 8px;">新增，四级 Agent 评估</td>
+    </tr>
+    <tr style="border-bottom: 1px solid #e0e0e0;">
+      <td style="padding: 8px;"><strong>GAIA</strong></td>
+      <td style="padding: 8px;">通用 AI 助手基准测试（研究级）</td>
+      <td style="padding: 8px;">通用能力</td>
+      <td style="padding: 8px;">可选，偏学术研究</td>
+    </tr>
+  </table>
+</div>
+
+<div class="section" style="margin-top: 12px; padding: 12px; background: #fff3e0; border-radius: 8px;">
+  <h3>Agent 评估框架选择</h3>
+  <p style="font-size: 12px; color: #e65100;">
+    <strong>推荐 AgentEvals（LangChain 官方）</strong>，理由：
+    <br>• 项目已用 LangGraph，天然兼容
+    <br>• 专注 Agent 工作流评估（非 RAG、非通用 LLM）
+    <br>• 可评估：工具调用正确性、步骤完整性、自反思效果
+    <br>• GAIA/AgentBench 偏学术研究，不适合企业 EHS 场景
+    <br>• 面试可说："AgentEvals 评估四级 Agent 决策质量，Ragas 评估 GraphRAG 检索质量，LangFuse 追踪全链路延迟"
+  </p>
+</div>
+
+<div class="section" style="margin-top: 12px;">
+  <h3>CI 质量门禁</h3>
+  <pre style="background: #263238; color: #aed581; padding: 16px; border-radius: 6px; font-size: 12px; line-height: 1.8;">
+部署前自动评估（GitHub Actions / 本地 CI）：
+
+1. Ragas 评估 RAG 检索质量
+   - Faithfulness ≥ 0.7  (防幻觉)
+   - Context Recall ≥ 0.6 (检索完整性)
+
+2. AgentEvals 评估 Agent 决策质量
+   - Tool Call Accuracy ≥ 0.8
+   - Workflow Completeness ≥ 0.9
+
+3. 如果任一指标不达标 → 阻断部署，记录到 MLflow
+</pre>
+</div>

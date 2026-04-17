@@ -5,7 +5,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 
-const API_BASE = 'http://localhost:8080';
+const API_BASE = '';
 
 interface Scenario {
   id: string;
@@ -88,7 +88,7 @@ const ScenarioDemo: React.FC = () => {
       setSteps(prev => prev.map(step => ({ ...step, status: 'running', message: '执行中...' })));
 
       // 调用真实 API 获取决策结果
-      const response = await axios.post(`${API_BASE}/api/agent/decide`, {
+      const response = await axios.post(`/api/agent/decide`, {
         incident_type: selectedScenario,
         incident_level: 'II',
       });

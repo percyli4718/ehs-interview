@@ -1,0 +1,1 @@
+{"type":"click","text":"B\n    \n      MLflow Evaluate（推荐新增）\n      实验管理 + 模型对比 + 可视化，一套系统管 RAG+LLM+Agent\n      \n        Pros实验对比（改 Prompt 后自动对比）模型注册中心Grafana 风格仪表盘简历有 MLflow\n        Cons部署较重需额外服务","choice":"mlflow","id":null,"timestamp":1776349785275}

@@ -1,0 +1,47 @@
+<h2>RAG 评估框架对比</h2>
+<p class="subtitle">MLflow Evaluate vs Ragas vs TruLens — 哪个适合 EHS 项目？</p>
+
+<div class="options" data-multiselect>
+  <div class="option" data-choice="ragas" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Ragas（已有，推荐保留）</h3>
+      <p><strong>已有代码基础</strong>，Faithfulness/Recall/Precision 四大指标，CI 门禁</p>
+      <div class="pros-cons" style="margin-top: 8px;">
+        <div class="pros"><h4>Pros</h4><ul><li>代码已写好</li><li>轻量，不依赖 LLM</li><li>CI 集成简单</li><li>专注 RAG</li></ul></div>
+        <div class="cons"><h4>Cons</h4><ul><li>无实验追踪</li><li>无可视化面板</li></ul></div>
+      </div>
+    </div>
+  </div>
+  <div class="option" data-choice="mlflow" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>MLflow Evaluate（推荐新增）</h3>
+      <p><strong>实验管理 + 模型对比 + 可视化</strong>，一套系统管 RAG+LLM+Agent</p>
+      <div class="pros-cons" style="margin-top: 8px;">
+        <div class="pros"><h4>Pros</h4><ul><li>实验对比（改 Prompt 后自动对比）</li><li>模型注册中心</li><li>Grafana 风格仪表盘</li><li>简历有 MLflow</li></ul></div>
+        <div class="cons"><h4>Cons</h4><ul><li>部署较重</li><li>需额外服务</li></ul></div>
+      </div>
+    </div>
+  </div>
+  <div class="option" data-choice="trulens" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>TruLens（不推荐）</h3>
+      <p>功能强大但与现有架构重叠，且无简历加分价值</p>
+      <div class="pros-cons" style="margin-top: 8px;">
+        <div class="pros"><h4>Pros</h4><ul><li>Context/Answer 分析最细</li><li>有 TruLens RAG Triad</li></ul></div>
+        <div class="cons"><h4>Cons</h4><ul><li>与 Ragas 功能高度重叠</li><li>简历没写</li><li>多引入一个依赖</li><li>面试无法多讲一个维度</li></ul></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px; padding: 12px; background: #e3f2fd; border-radius: 8px;">
+  <h3>推荐方案：Ragas + MLflow 组合</h3>
+  <p class="subtitle" style="color: #1565c0;">
+    <strong>Ragas</strong> 做 CI 门禁（已有代码，轻量快速）→ 评估 RAG 质量<br/>
+    <strong>MLflow</strong> 做实验管理和可视化 → 记录每次评估结果，对比不同 Prompt/模型的 RAG 效果<br/>
+    <strong>面试话术</strong>："Ragas 做自动化 RAG 评估，MLflow 做实验管理和模型版本追踪，两者互补。CI 门禁用 Ragas 快速判断，长期趋势用 MLflow 追踪。"
+  </p>
+</div>

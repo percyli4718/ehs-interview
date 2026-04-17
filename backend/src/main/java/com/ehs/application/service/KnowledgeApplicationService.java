@@ -4,8 +4,10 @@ import com.ehs.application.command.KnowledgeIngestCommand;
 import com.ehs.application.query.KnowledgeRetrieveQuery;
 import com.ehs.domain.model.Document;
 import com.ehs.domain.service.DocumentDomainService;
+import com.ehs.infrastructure.gateway.GraphRAGService;
 import com.ehs.interfaces.dto.DocumentDTO;
 import com.ehs.interfaces.dto.RetrieveResultDTO;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
 
@@ -14,6 +16,7 @@ import java.util.List;
  *
  * COLA Application Service: 协调领域对象完成业务任务
  */
+@Service
 public class KnowledgeApplicationService {
 
     private final DocumentDomainService documentDomainService;

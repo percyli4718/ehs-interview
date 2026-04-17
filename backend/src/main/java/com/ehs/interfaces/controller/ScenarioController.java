@@ -25,7 +25,9 @@ import java.util.HashMap;
 public class ScenarioController {
 
     private static final Logger logger = LoggerFactory.getLogger(ScenarioController.class);
-    private static final String AI_SERVICE_URL = "http://localhost:8000";
+    private static final String AI_SERVICE_URL = System.getenv("AI_SERVICE_URL") != null
+            ? System.getenv("AI_SERVICE_URL")
+            : "http://ai-service:8000";
 
     /**
      * 获取所有场景列表

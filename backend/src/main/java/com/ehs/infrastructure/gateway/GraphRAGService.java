@@ -1,8 +1,5 @@
 package com.ehs.infrastructure.gateway;
 
-import com.ehs.application.query.KnowledgeRetrieveQuery;
-import com.ehs.interfaces.dto.RetrieveResultDTO;
-
 /**
  * GraphRAG 服务网关 - 基础设施层
  *
@@ -18,7 +15,7 @@ public interface GraphRAGService {
      * @param sources 召回源 ["es", "milvus", "neo4j"]
      * @return 检索结果
      */
-    RetrieveResultDTO retrieve(String query, int topK, java.util.List<String> sources);
+    com.ehs.interfaces.dto.RetrieveResultDTO retrieve(String query, int topK, java.util.List<String> sources);
 
     /**
      * 文档向量化

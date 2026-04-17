@@ -22,7 +22,9 @@ import java.util.HashMap;
 public class AgentController {
 
     private static final Logger logger = LoggerFactory.getLogger(AgentController.class);
-    private static final String AI_SERVICE_URL = "http://localhost:8000";
+    private static final String AI_SERVICE_URL = System.getenv("AI_SERVICE_URL") != null
+            ? System.getenv("AI_SERVICE_URL")
+            : "http://ai-service:8000";
 
     private final RestClient restClient;
 

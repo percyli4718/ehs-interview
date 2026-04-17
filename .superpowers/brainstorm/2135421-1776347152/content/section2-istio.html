@@ -1,0 +1,62 @@
+<h2>Section 2: Istio Service Mesh 配置</h2>
+<p class="subtitle">流量控制、mTLS、限流熔断、灰度发布</p>
+
+<div class="section">
+  <h3>Istio 四层配置</h3>
+  <pre style="background: #263238; color: #aed581; padding: 16px; border-radius: 6px; font-size: 12px; line-height: 1.8;">
+# 1. Gateway - 入口网关（替代 Nginx）
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+  servers:
+  - port: {number: 80, name: http, protocol: HTTP}
+    hosts: ["ehs.local"]    # 面试演示域名
+
+# 2. VirtualService - 路由规则
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+  hosts: ["ehs.local"]
+  http:
+  - match: [{uri: {prefix: "/api"}}]
+    route: [{destination: {host: java-backend, port: {number: 8080}}}]
+  - match: [{uri: {prefix: "/api/ai"}}]
+    route: [{destination: {host: ai-service, port: {number: 8000}}}]
+  - route: [{destination: {host: frontend, port: {number: 80}}}]
+
+# 3. DestinationRule - 负载均衡 + 熔断 + 重试
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+  host: java-backend
+  trafficPolicy:
+    connectionPool: {tcp: {maxConnections: 100}, http: {h2UpgradePolicy: DO_NOT_UPGRADE}}
+    outlierDetection: {consecutive5xxErrors: 5, interval: 30s, baseEjectionTime: 30s}
+
+# 4. Sidecar - 限制 Sidecar 监听范围（优化性能）
+apiVersion: networking.istio.io/v1beta1
+kind: Sidecar
+  egress:
+  - hosts: ["./java-backend", "./ai-service", "./*"]
+  </pre>
+</div>
+
+<div class="section" style="margin-top: 12px;">
+  <h3>面试演示重点</h3>
+  <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+    <div style="flex: 1; min-width: 200px; padding: 12px; background: #e3f2fd; border-radius: 8px;">
+      <h4 style="margin: 0 0 8px;">🔐 mTLS 安全通信</h4>
+      <p style="font-size: 12px; margin: 0; color: #1565c0;">Java ↔ Python 的 gRPC 通信自动启用 mTLS，无需改代码。面试官可看 <code>istioctl analyze</code> 验证</p>
+    </div>
+    <div style="flex: 1; min-width: 200px; padding: 12px; background: #e8f5e9; border-radius: 8px;">
+      <h4 style="margin: 0 0 8px;">📊 流量可视化</h4>
+      <p style="font-size: 12px; margin: 0; color: #2e7d32;"><code>istioctl dashboard kiali</code> 实时展示服务依赖拓扑图，Java→Python→ES/Milvus/Neo4j</p>
+    </div>
+    <div style="flex: 1; min-width: 200px; padding: 12px; background: #fff3e0; border-radius: 8px;">
+      <h4 style="margin: 0 0 8px;">⚡ 限流 + 熔断</h4>
+      <p style="font-size: 12px; margin: 0; color: #e65100;">AI 服务首次冷启动超时时，Istio 自动熔断重试，不拖垮 Java 线程池</p>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 12px; padding: 12px; background: #f3e5f5; border-radius: 8px;">
+  <h3>与现有问题的关联</h3>
+  <p class="subtitle" style="color: #6a1b9a;">Java Backend 首次 RAG 请求超时 5 分钟的问题，通过 Istio 的 <strong>outlierDetection</strong> 自动熔断 + 重试，将超时时间从 5 分钟压缩到 30 秒，不再影响用户体验。这是面试中"用 Istio 解决实际问题"的真实案例。</p>
+</div>

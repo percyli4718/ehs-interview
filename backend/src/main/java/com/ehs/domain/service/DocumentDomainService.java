@@ -2,6 +2,8 @@ package com.ehs.domain.service;
 
 import com.ehs.domain.model.Document;
 import com.ehs.domain.repository.DocumentRepository;
+import org.springframework.stereotype.Service;
+
 import java.util.List;
 
 /**
@@ -9,6 +11,7 @@ import java.util.List;
  *
  * DDD Domain Service: 不属于单个实体的领域逻辑
  */
+@Service
 public class DocumentDomainService {
 
     private final DocumentRepository documentRepository;
@@ -43,20 +46,18 @@ public class DocumentDomainService {
      */
     private List<Document.Chunk> chunkDocument(String content) {
         String[] paragraphs = content.split("\\n\\n");
-        int startIndex = 0;
 
-        return java.util.Arrays.stream(paragraphs)
-                .filter(p -> !p.isBlank())
-                .map(p -> {
-                    Document.Chunk chunk = new Document.Chunk(
-                            p.trim(),
-                            startIndex,
-                            startIndex + p.length(),
-                            java.util.Map.of()
-                    );
-                    startIndex += p.length() + 2; // +2 for \n\n
-                    return chunk;
-                })
-                .toList();
+        java.util.List<Document.Chunk> chunks = new java.util.ArrayList<>();
+        int currentIndex = 0;
+        for (String paragraph : paragraphs) {
+            if (!paragraph.isBlank()) {
+                String trimmed = paragraph.trim();
+                int start = currentIndex;
+                int end = currentIndex + paragraph.length();
+                chunks.add(new Document.Chunk(trimmed, start, end, java.util.Map.of()));
+                currentIndex += paragraph.length() + 2; // +2 for \n\n
+            }
+        }
+        return chunks;
     }
 }

@@ -14,10 +14,10 @@ from .reranker.bge_reranker import BGEReranker
 
 logger = logging.getLogger(__name__)
 
-# 默认配置
-DEFAULT_ES_URL = "http://localhost:9200"
-DEFAULT_MILVUS_URI = "http://localhost:19530"
-DEFAULT_NEO4J_URI = "bolt://localhost:7687"
+# 默认配置（从环境变量读取，Docker 环境下自动使用服务名）
+DEFAULT_ES_URL = "http://elasticsearch:9200"
+DEFAULT_MILVUS_URI = "http://milvus:19530"
+DEFAULT_NEO4J_URI = "bolt://neo4j:7687"
 DEFAULT_TOP_K = 50
 DEFAULT_RERANK_TOP_K = 10
 

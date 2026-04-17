@@ -21,7 +21,7 @@ const Health: React.FC = () => {
   useEffect(() => {
     const checkHealth = async () => {
       try {
-        const response = await axios.get('http://localhost:8080/health');
+        const response = await axios.get('/api/health');
         setHealth(response.data);
       } catch (err) {
         setError('健康检查失败：' + (err as Error).message);

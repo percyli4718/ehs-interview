@@ -1,0 +1,70 @@
+<h2>Section 3: Prometheus + Grafana 可视化监控</h2>
+<p class="subtitle">服务指标采集 + Grafana 仪表盘 + 告警规则</p>
+
+<div class="section">
+  <h3>监控架构</h3>
+  <pre style="background: #263238; color: #aed581; padding: 16px; border-radius: 6px; font-size: 12px; line-height: 1.8;">
+┌─────────────────────────────────────────────────┐
+│              Grafana Dashboard                    │
+│  ┌──────────┐ ┌──────────┐ ┌──────────────────┐ │
+│  │ 服务指标  │ │ AI 指标   │ │ Istio 流量拓扑    │ │
+│  │ CPU/内存  │ │ 延迟/评分 │ │ Kiali ServiceMap │ │
+│  │ QPS/延迟  │ │ RAG 召回率│ │ Sidecar 注入状态  │ │
+│  └──────────┘ └──────────┘ └──────────────────┘ │
+└──────────────────────▲──────────────────────────┘
+                       │ scrape
+┌──────────────────────────────────────────────────┐
+│              Prometheus                            │
+│  ServiceMonitor CRDs（自动发现 K8s 服务）            │
+│  - ehs-backend-monitor    → /actuator/prometheus  │
+│  - ehs-ai-monitor         → /metrics              │
+│  - istio-mesh-monitor     → istio.io metrics       │
+│  - vector-db-monitor      → ES/Milvus/Neo4j        │
+└──────────────────────▲──────────────────────────┘
+                       │ scrape
+  ┌──────────┐ ┌──────────┐ ┌──────────────────┐
+  │ Java:8080│ │ Python   │ │ Istio Sidecars    │
+  │ /actuator│ │ /metrics │ │ (自动采集)          │
+  └──────────┘ └──────────┘ └──────────────────┘
+</pre>
+</div>
+
+<div class="section" style="margin-top: 12px;">
+  <h3>Grafana 仪表盘设计（6 个面板）</h3>
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+    <div style="padding: 10px; background: #e3f2fd; border-radius: 8px;">
+      <strong>① 服务健康总览</strong>
+      <p style="font-size: 11px; margin: 4px 0 0; color: #1565c0;">Pod 状态、重启次数、CPU/内存使用率、请求 QPS</p>
+    </div>
+    <div style="padding: 10px; background: #e8f5e9; border-radius: 8px;">
+      <strong>② Java Backend 指标</strong>
+      <p style="font-size: 11px; margin: 4px 0 0; color: #2e7d32;">JVM 堆内存、GC 时间、HTTP 请求延迟 P50/P99、gRPC 调用成功率</p>
+    </div>
+    <div style="padding: 10px; background: #fff3e0; border-radius: 8px;">
+      <strong>③ AI 服务指标</strong>
+      <p style="font-size: 11px; margin: 4px 0 0; color: #e65100;">RAG 检索延迟、Agent 工作流耗时、三路召回命中率、模型推理时间</p>
+    </div>
+    <div style="padding: 10px; background: #f3e5f5; border-radius: 8px;">
+      <strong>④ 向量数据库监控</strong>
+      <p style="font-size: 11px; margin: 4px 0 0; color: #6a1b9a;">Milvus QPS/延迟、ES 索引大小、Neo4j 查询耗时、连接池状态</p>
+    </div>
+    <div style="padding: 10px; background: #fce4ec; border-radius: 8px;">
+      <strong>⑤ Istio 流量分析</strong>
+      <p style="font-size: 11px; margin: 4px 0 0; color: #c62828;">请求成功率、5xx 错误率、熔断触发次数、mTLS 加密状态</p>
+    </div>
+    <div style="padding: 10px; background: #e0f2f1; border-radius: 8px;">
+      <strong>⑥ LLMOps 质量面板</strong>
+      <p style="font-size: 11px; margin: 4px 0 0; color: #00695c;">Ragas 评分趋势、答案忠实度、上下文精确度、幻觉检测告警</p>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 12px; padding: 12px; background: #e8eaf6; border-radius: 8px;">
+  <h3>告警规则（AlertManager）</h3>
+  <ul style="font-size: 12px; margin: 4px 0 0; color: #283593;">
+    <li><strong>Java Pod 重启 > 3次/5分钟</strong> → 疑似 OOM</li>
+    <li><strong>RAG 检索 P99 延迟 > 60s</strong> → 向量库/ES 性能瓶颈</li>
+    <li><strong>Istio 5xx 错误率 > 5%</strong> → 服务间通信异常</li>
+    <li><strong>AI 服务忠实度评分 < 0.7</strong> → LLM 幻觉告警</li>
+  </ul>
+</div>

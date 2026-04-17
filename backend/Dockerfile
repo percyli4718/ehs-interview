@@ -15,11 +15,7 @@ RUN mvn dependency:go-offline -B -s /data/maven/settings.xml -Dmaven.repo.local=
 
 # Copy source code and build
 COPY src/ ./src/
-
-# Force rebuild of Maven package step
-RUN echo "Building with all source files..." && \
-    ls -la /app/src/main/java/com/ehs/infrastructure/gateway/ && \
-    mvn clean package -DskipTests -B -s /data/maven/settings.xml -Dmaven.repo.local=/data/maven
+RUN mvn clean package -DskipTests -B -s /data/maven/settings.xml -Dmaven.repo.local=/data/maven
 
 # ============ 运行阶段 ============
 FROM eclipse-temurin:21-jre-alpine AS runtime
@@ -27,7 +23,7 @@ FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
 
 # 从构建阶段复制构建好的 JAR
-COPY --from=builder /app/target/ehs-backend-0.1.0.jar ./app.jar
+COPY --from=builder /app/target/ehs-backend-0.0.1-SNAPSHOT.jar ./app.jar
 
 # 创建非 root 用户
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup && \

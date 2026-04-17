@@ -17,14 +17,21 @@ logger = logging.getLogger(__name__)
 # 常量定义
 DEFAULT_DATABASE: str = "neo4j"
 DEFAULT_TOP_K: int = 50
+# 支持所有实体标签的通用查询
 DEFAULT_CYPHER_QUERY: str = """
-MATCH (e:Entity)
-WHERE e.name CONTAINS $query OR e.description CONTAINS $query
-RETURN e.id AS id, e.description AS content, 1.0 AS score
+MATCH (e)
+WHERE
+    e.name CONTAINS $search_query OR
+    e.description CONTAINS $search_query OR
+    e.id CONTAINS $search_query
+RETURN
+    COALESCE(e.id, e.name) AS id,
+    COALESCE(e.description, e.name) AS content,
+    1.0 AS score
 LIMIT $limit
 """
 QUERY_TIMEOUT: int = 30  # 秒
-DEFAULT_URI: str = "bolt://localhost:7687"
+DEFAULT_URI: str = "bolt://neo4j:7687"
 
 
 class Neo4jRetriever(BaseRetriever):
@@ -39,7 +46,7 @@ class Neo4jRetriever(BaseRetriever):
         cypher_query: Cypher 查询模板
 
     Example:
-        >>> async with Neo4jRetriever("bolt://localhost:7687") as retriever:
+        >>> async with Neo4jRetriever("bolt://neo4j:7687") as retriever:
         ...     results = await retriever.search("安全责任人", top_k=10)
     """
 
@@ -52,7 +59,7 @@ class Neo4jRetriever(BaseRetriever):
         """初始化 Neo4j 图谱检索器。
 
         Args:
-            uri: Neo4j 服务 URI，默认 "bolt://localhost:7687"
+            uri: Neo4j 服务 URI，默认 "bolt://neo4j:7687"
             database: 数据库名称，默认 "neo4j"
             cypher_query: Cypher 查询模板
         """
@@ -100,8 +107,9 @@ class Neo4jRetriever(BaseRetriever):
             async with driver.session(database=self.database) as session:
                 result = await session.run(
                     self.cypher_query,
-                    query=query,
+                    search_query=query,
                     limit=validated_top_k,
+                    timeout_=60,  # 60 秒超时
                 )
 
                 documents = [

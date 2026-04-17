@@ -1,0 +1,59 @@
+<h2>Section 1: Kubernetes 部署配置</h2>
+<p class="subtitle">K3s 本地轻量级部署方案</p>
+
+<div class="section">
+  <h3>目录结构</h3>
+  <pre style="background: #263238; color: #aed581; padding: 16px; border-radius: 6px; font-size: 12px; line-height: 1.8;">
+infra/k8s/
+├── base/                          # Kustomize base（通用配置）
+│   ├── kustomization.yaml
+│   ├── namespaces.yaml            # ehs-system namespace
+│   ├── configmap.yaml             # 应用配置（环境变量）
+│   ├── secrets.yaml               # 数据库密码等（base64）
+│   └── pvc.yaml                   # 持久化存储
+├── services/                      # 业务服务定义
+│   ├── postgres-statefulset.yaml  # PostgreSQL StatefulSet
+│   ├── redis-deployment.yaml      # Redis Deployment
+│   ├── es-statefulset.yaml        # Elasticsearch
+│   ├── milvus-deployment.yaml     # Milvus 向量数据库
+│   ├── neo4j-deployment.yaml      # Neo4j 图数据库
+│   ├── java-backend-deployment.yaml   # Java Spring Boot
+│   ├── ai-service-deployment.yaml     # Python AI 服务
+│   └── frontend-deployment.yaml       # React 前端
+├── istio/                         # Istio 配置
+│   ├── gateway.yaml               # Istio Gateway (入口)
+│   ├── virtual-service.yaml       # 路由规则
+│   ├── destination-rule.yaml      # 负载均衡/熔断
+│   └── sidecar.yaml               # Sidecar 策略
+└── monitoring/                    # 可观测性
+    ├── prometheus.yaml            # Prometheus 配置
+    ├── grafana-deployment.yaml    # Grafana 仪表盘
+    ├── service-monitors.yaml      # ServiceMonitor CRD
+    ├── langfuse-deployment.yaml   # LLMOps 追踪
+    └── dashboards/                # Grafana JSON 面板
+  </pre>
+</div>
+
+<div class="section">
+  <h3>核心资源规划</h3>
+  <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+    <tr style="background: #37474f; color: white;">
+      <th style="padding: 8px; text-align: left;">服务</th>
+      <th style="padding: 8px;">CPU</th>
+      <th style="padding: 8px;">内存</th>
+      <th style="padding: 8px;">副本数</th>
+      <th style="padding: 8px;">暴露端口</th>
+    </tr>
+    <tr><td style="padding: 6px;">java-backend</td><td style="text-align: center;">1000m/2000m</td><td style="text-align: center;">1Gi/2Gi</td><td style="text-align: center;">2</td><td style="text-align: center;">8080</td></tr>
+    <tr><td style="padding: 6px;">ai-service</td><td style="text-align: center;">500m/1500m</td><td style="text-align: center;">2Gi/4Gi</td><td style="text-align: center;">1</td><td style="text-align: center;">8000/50051</td></tr>
+    <tr><td style="padding: 6px;">frontend</td><td style="text-align: center;">50m/200m</td><td style="text-align: center;">64Mi/128Mi</td><td style="text-align: center;">1</td><td style="text-align: center;">80</td></tr>
+    <tr><td style="padding: 6px;">postgres</td><td style="text-align: center;">200m/500m</td><td style="text-align: center;">512Mi/1Gi</td><td style="text-align: center;">1</td><td style="text-align: center;">5432</td></tr>
+    <tr><td style="padding: 6px;">milvus</td><td style="text-align: center;">500m/1000m</td><td style="text-align: center;">2Gi/4Gi</td><td style="text-align: center;">1</td><td style="text-align: center;">19530</td></tr>
+    <tr style="background: #e3f2fd;"><td style="padding: 6px; font-weight: bold;">总计</td><td style="text-align: center;">~3.5 cores</td><td style="text-align: center;">~6-8 GB</td><td style="text-align: center;">7 副本</td><td></td></tr>
+  </table>
+</div>
+
+<div class="section" style="margin-top: 12px; padding: 12px; background: #e8f5e9; border-radius: 8px;">
+  <h3>面试演示点</h3>
+  <p class="subtitle" style="color: #2e7d32;">kubectl get pods → 看到 sidecar 双容器注入，每个 Pod 有 2/2 containers</p>
+</div>
