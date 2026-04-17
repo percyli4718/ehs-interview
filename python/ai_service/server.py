@@ -191,34 +191,51 @@ async def rag_retrieve(request: RetrieveRequest):
             input={"query": request.query, "top_k": request.top_k, "sources": request.sources},
         )
 
-    start_time = datetime.now()
-    documents = await service.retrieve(request.query, request.top_k)
-    latency_ms = (datetime.now() - start_time).total_seconds() * 1000
+    try:
+        start_time = datetime.now()
+        documents = await service.retrieve(request.query, request.top_k)
+        latency_ms = (datetime.now() - start_time).total_seconds() * 1000
 
-    # Record Prometheus metrics
-    source_label = ",".join(request.sources) if request.sources else "all"
-    latency_s = latency_ms / 1000.0
-    RAG_LATENCY.labels(source=source_label).observe(latency_s)
-    status = "success" if documents else "no_results"
-    RAG_REQUESTS.labels(source=source_label, status=status).inc()
+        # Record Prometheus metrics
+        source_label = ",".join(request.sources) if request.sources else "all"
+        latency_s = latency_ms / 1000.0
+        RAG_LATENCY.labels(source=source_label).observe(latency_s)
+        status = "success" if documents else "no_results"
+        RAG_REQUESTS.labels(source=source_label, status=status).inc()
 
-    result = {
-        "documents": [
-            {"id": doc.id, "content": doc.content, "score": doc.score, "source": doc.source}
-            for doc in documents
-        ],
-        "latency_ms": latency_ms,
-        "total": len(documents)
-    }
+        result = {
+            "documents": [
+                {"id": doc.id, "content": doc.content, "score": doc.score, "source": doc.source}
+                for doc in documents
+            ],
+            "latency_ms": latency_ms,
+            "total": len(documents)
+        }
 
-    # Update LangFuse trace with output
-    if trace is not None:
-        trace.update(
-            output={"total": len(documents), "latency_ms": latency_ms},
-            metadata={"sources": request.sources},
-        )
+        # Update LangFuse trace with output
+        if trace is not None:
+            trace.update(
+                output={"total": len(documents), "latency_ms": latency_ms},
+                metadata={"sources": request.sources},
+            )
 
-    return result
+        return result
+    except HTTPException:
+        # Re-raise HTTP exceptions (e.g. upstream validation errors)
+        if trace is not None:
+            trace.update(
+                output={"error": "HTTP error during RAG retrieval"},
+                metadata={"status": "error"},
+            )
+        raise
+    except Exception as e:
+        # Record error in LangFuse trace
+        if trace is not None:
+            trace.update(
+                output={"error": str(e)},
+                metadata={"status": "error"},
+            )
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ============ 四级 Agent 决策 API ============

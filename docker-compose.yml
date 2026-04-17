@@ -160,7 +160,7 @@ services:
       - SALT=mysalt
       - ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000
       - NEXTAUTH_URL=http://localhost:3001
-      - SECRET=mysecret
+      - NEXTAUTH_SECRET=mysecret
     depends_on:
       postgres:
         condition: service_healthy
