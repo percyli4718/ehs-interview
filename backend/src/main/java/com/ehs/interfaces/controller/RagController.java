@@ -9,6 +9,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -28,12 +32,24 @@ public class RagController {
 
     private final KnowledgeApplicationService knowledgeService;
     private final RestClient restClient;
+    private final MeterRegistry meterRegistry;
+    private final Counter ragRequestsTotal;
+    private final Timer ragLatencyTimer;
 
-    public RagController(KnowledgeApplicationService knowledgeService) {
+    public RagController(KnowledgeApplicationService knowledgeService, MeterRegistry meterRegistry) {
         this.knowledgeService = knowledgeService;
         this.restClient = RestClient.builder()
                 .baseUrl(AI_SERVICE_URL)
                 .build();
+        this.meterRegistry = meterRegistry;
+        this.ragRequestsTotal = Counter.builder("rag_requests_total")
+                .description("Total RAG retrieval requests")
+                .tags("application", "ehs-java-backend")
+                .register(meterRegistry);
+        this.ragLatencyTimer = Timer.builder("rag_latency_seconds")
+                .description("RAG retrieval latency in seconds")
+                .publishPercentileHistogram()
+                .register(meterRegistry);
     }
 
     /**
@@ -83,6 +99,7 @@ public class RagController {
     public ResponseEntity<Map<String, Object>> retrieve(@RequestBody Map<String, Object> request) {
         logger.info("收到 RAG 检索请求：{}", request);
 
+        long startTime = System.nanoTime();
         try {
             String query = (String) request.get("query");
             int topK = request.getOrDefault("top_k", 10) instanceof Integer
@@ -95,12 +112,20 @@ public class RagController {
             KnowledgeRetrieveQuery retrieveQuery = new KnowledgeRetrieveQuery(query, topK, sources);
             RetrieveResultDTO result = knowledgeService.retrieve(retrieveQuery);
 
+            long latencyNs = System.nanoTime() - startTime;
+            ragLatencyTimer.record(latencyNs, java.util.concurrent.TimeUnit.NANOSECONDS);
+            ragRequestsTotal.increment();
+
             return ResponseEntity.ok(Map.of(
                     "documents", result.documents(),
                     "total", result.documents().size(),
-                    "sources", sources
+                    "sources", sources,
+                    "latency_ms", latencyNs / 1_000_000.0
             ));
         } catch (Exception e) {
+            long latencyNs = System.nanoTime() - startTime;
+            ragLatencyTimer.record(latencyNs, java.util.concurrent.TimeUnit.NANOSECONDS);
+            ragRequestsTotal.increment();
             logger.error("RAG 检索失败", e);
             return ResponseEntity.status(503)
                     .body(Map.of(

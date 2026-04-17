@@ -29,3 +29,26 @@ logging:
     root: INFO
     com.ehs: DEBUG
     net.devh.grpc: DEBUG
+
+# ============ 可观测性配置 ============
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    tags:
+      application: ehs-java-backend
+    distribution:
+      percentiles-histogram:
+        "[http.server.requests]": true
+      sla:
+        "[http.server.requests]": 50ms,100ms,250ms,500ms,1s,2s,5s
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true

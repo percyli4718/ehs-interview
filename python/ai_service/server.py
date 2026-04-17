@@ -9,10 +9,27 @@ from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
 from prometheus_client import Histogram, Counter, generate_latest, CONTENT_TYPE_LATEST
+
+# OpenTelemetry setup
+try:
+    from opentelemetry import trace
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+    OTEL_AVAILABLE = True
+except ImportError:
+    trace = None
+    TracerProvider = None
+    Resource = None
+    FastAPIInstrumentor = None
+    OTLPSpanExporter = None
+    OTEL_AVAILABLE = False
 
 try:
     from langfuse import Langfuse
@@ -35,6 +52,27 @@ async def lifespan(app: FastAPI):
     """应用生命周期管理"""
     # 启动时初始化
     setup_logging(level="INFO", json_format=True)
+
+    # 初始化 OpenTelemetry
+    if OTEL_AVAILABLE:
+        resource = Resource.create({
+            "service.name": "ehs-ai-service",
+            "service.version": server_config.version,
+        })
+        provider = TracerProvider(resource=resource)
+        trace.set_tracer_provider(provider)
+
+        # OTLP exporter (for external tracing backends like Jaeger/Tempo)
+        otlp_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+        if otlp_endpoint:
+            exporter = OTLPSpanExporter(endpoint=otlp_endpoint)
+            provider.add_span_processor(
+                __import__("opentelemetry.sdk.trace.export", fromlist=["BatchSpanProcessor"]).BatchSpanProcessor(exporter)
+            )
+            logger.info(f"OpenTelemetry tracing enabled, exporting to {otlp_endpoint}")
+        else:
+            logger.info("OpenTelemetry initialized (no OTLP endpoint, in-memory only)")
+
     # 初始化 GraphRAG 服务
     app.state.graph_rag_service = GraphRAGService()
     # 初始化 LangFuse (LLMOps Tracing)
@@ -63,6 +101,10 @@ app = FastAPI(
     version=server_config.version,
     lifespan=lifespan
 )
+
+# Instrument FastAPI with OpenTelemetry
+if OTEL_AVAILABLE and FastAPIInstrumentor is not None:
+    FastAPIInstrumentor.instrument_app(app)
 
 
 # ============ Prometheus 指标定义 ============
