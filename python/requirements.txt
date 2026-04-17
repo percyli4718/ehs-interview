@@ -28,3 +28,6 @@ datasets==4.8.4
 
 # Monitoring
 prometheus-client>=0.19.0
+
+# LLMOps Tracing
+langfuse>=2.20.0

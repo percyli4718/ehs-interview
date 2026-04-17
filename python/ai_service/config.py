@@ -18,7 +18,7 @@ class ESConfig:
     _timeout: int = field(default=0, init=False)
 
     def __post_init__(self):
-        self._url = os.getenv("ES_URL", "http://localhost:9200")
+        self._url = os.getenv("ES_URL", "http://elasticsearch:9200")
         self._index = os.getenv("ES_INDEX", "ehs_documents")
         self._timeout = int(os.getenv("ES_TIMEOUT", "30"))
 
@@ -43,7 +43,7 @@ class MilvusConfig:
     _timeout: int = field(default=0, init=False)
 
     def __post_init__(self):
-        self._uri = os.getenv("MILVUS_URI", "http://localhost:19530")
+        self._uri = os.getenv("MILVUS_URI", "http://milvus:19530")
         self._collection = os.getenv("MILVUS_COLLECTION", "ehs_vectors")
         self._timeout = int(os.getenv("MILVUS_TIMEOUT", "30"))
 
@@ -69,7 +69,7 @@ class Neo4jConfig:
     _database: str = field(default="", init=False)
 
     def __post_init__(self):
-        self._uri = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+        self._uri = os.getenv("NEO4J_URI", "bolt://neo4j:7687")
         self._user = os.getenv("NEO4J_USER", "neo4j")
         self._password = os.getenv("NEO4J_PASSWORD", "ehs123456")
         self._database = os.getenv("NEO4J_DATABASE", "neo4j")
@@ -160,6 +160,45 @@ def get_ragas_config() -> RagasConfig:
 def get_server_config() -> ServerConfig:
     """获取服务器配置实例"""
     return ServerConfig()
+
+
+@dataclass
+class LangFuseConfig:
+    """LangFuse LLMOps 追踪配置"""
+    _url: str = field(default="", init=False)
+    _public_key: str = field(default="", init=False)
+    _secret_key: str = field(default="", init=False)
+    _enabled: bool = field(default=False, init=False)
+
+    def __post_init__(self):
+        self._url = os.getenv("LANGFUSE_URL", "http://localhost:3001")
+        self._public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+        self._secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
+        self._enabled = os.getenv("LANGFUSE_ENABLED", "false").lower() == "true"
+
+    @property
+    def url(self) -> str:
+        return self._url
+
+    @property
+    def public_key(self) -> str:
+        return self._public_key
+
+    @property
+    def secret_key(self) -> str:
+        return self._secret_key
+
+    @property
+    def enabled(self) -> bool:
+        return self._enabled
+
+
+def get_langfuse_config() -> LangFuseConfig:
+    """获取 LangFuse 配置实例"""
+    return LangFuseConfig()
+
+
+langfuse_config = get_langfuse_config()
 
 
 # 全局单例（模块加载时创建）

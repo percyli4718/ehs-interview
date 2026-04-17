@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ehs-langfuse
+  namespace: ehs-system
+  labels:
+    app: ehs-langfuse
+    component: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ehs-langfuse
+  template:
+    metadata:
+      labels:
+        app: ehs-langfuse
+        component: monitoring
+    spec:
+      containers:
+        - name: langfuse
+          image: langfuse/langfuse:latest
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: postgres-url
+            - name: SALT
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: langfuse-salt
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: langfuse-encryption-key
+            - name: NEXTAUTH_URL
+              value: "http://ehs-langfuse:3000"
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: langfuse-nextauth-secret
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehs-langfuse
+  namespace: ehs-system
+spec:
+  selector:
+    app: ehs-langfuse
+  ports:
+    - port: 3000
+      targetPort: 3000
+      name: http

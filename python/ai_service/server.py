@@ -8,10 +8,18 @@ from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from datetime import datetime
+import logging
 
 from prometheus_client import Histogram, Counter, generate_latest, CONTENT_TYPE_LATEST
 
-from .config import server_config
+try:
+    from langfuse import Langfuse
+    LANGFUSE_AVAILABLE = True
+except ImportError:
+    Langfuse = None
+    LANGFUSE_AVAILABLE = False
+
+from .config import server_config, langfuse_config
 from .health import health_check
 from .utils.logging_config import setup_logging
 from .utils.scenario_generator import list_scenarios, get_scenario, generate_random_scenario, scenario_to_dict
@@ -27,9 +35,24 @@ async def lifespan(app: FastAPI):
     setup_logging(level="INFO", json_format=True)
     # 初始化 GraphRAG 服务
     app.state.graph_rag_service = GraphRAGService()
+    # 初始化 LangFuse (LLMOps Tracing)
+    if LANGFUSE_AVAILABLE and langfuse_config.enabled:
+        app.state.langfuse = Langfuse(
+            host=langfuse_config.url,
+            public_key=langfuse_config.public_key,
+            secret_key=langfuse_config.secret_key,
+        )
+        logging.info(f"LangFuse initialized with host: {langfuse_config.url}")
+    else:
+        app.state.langfuse = None
+        logging.info("LangFuse tracing disabled or unavailable")
     yield
     # 关闭时清理资源
     await app.state.graph_rag_service.close()
+    # 关闭 LangFuse
+    if app.state.langfuse is not None:
+        app.state.langfuse.flush()
+        logging.info("LangFuse flushed and closed")
 
 
 app = FastAPI(
@@ -158,6 +181,15 @@ async def rag_retrieve(request: RetrieveRequest):
     然后 RRF 融合 + BGE 重排序
     """
     service: GraphRAGService = app.state.graph_rag_service
+    langfuse = app.state.langfuse
+
+    # Start LangFuse trace if available
+    trace = None
+    if langfuse is not None:
+        trace = langfuse.trace(
+            name="rag_retrieve",
+            input={"query": request.query, "top_k": request.top_k, "sources": request.sources},
+        )
 
     start_time = datetime.now()
     documents = await service.retrieve(request.query, request.top_k)
@@ -170,7 +202,7 @@ async def rag_retrieve(request: RetrieveRequest):
     status = "success" if documents else "no_results"
     RAG_REQUESTS.labels(source=source_label, status=status).inc()
 
-    return {
+    result = {
         "documents": [
             {"id": doc.id, "content": doc.content, "score": doc.score, "source": doc.source}
             for doc in documents
@@ -178,6 +210,15 @@ async def rag_retrieve(request: RetrieveRequest):
         "latency_ms": latency_ms,
         "total": len(documents)
     }
+
+    # Update LangFuse trace with output
+    if trace is not None:
+        trace.update(
+            output={"total": len(documents), "latency_ms": latency_ms},
+            metadata={"sources": request.sources},
+        )
+
+    return result
 
 
 # ============ 四级 Agent 决策 API ============
@@ -211,6 +252,20 @@ async def agent_decide(request: DecisionRequest):
     流程:
     1. 风险感知 → 2. 预案检索 → 3. 路径规划 → 4. 资源调度
     """
+    langfuse = app.state.langfuse
+
+    # Start LangFuse trace if available
+    trace = None
+    if langfuse is not None:
+        trace = langfuse.trace(
+            name="agent_decide",
+            input={
+                "scenario_id": request.scenario_id,
+                "incident_type": request.incident_type,
+                "incident_level": request.incident_level,
+            },
+        )
+
     # 构建初始状态
     if request.scenario_id:
         scenario = get_scenario(request.scenario_id)
@@ -254,7 +309,7 @@ async def agent_decide(request: DecisionRequest):
             (datetime.now() - workflow_start).total_seconds()
         )
 
-        return {
+        response = {
             "task_id": result["task_id"],
             "status": "completed",
             "messages": result["messages"],
@@ -264,7 +319,26 @@ async def agent_decide(request: DecisionRequest):
             "evacuation_route": result["context"].get("evacuation_route"),
             "resources": result["context"].get("resources"),
         }
+
+        # Update LangFuse trace with output
+        if trace is not None:
+            trace.update(
+                output={
+                    "task_id": result["task_id"],
+                    "status": "completed",
+                    "incident_type": result["context"].get("incident_type"),
+                },
+                metadata={"workflow_type": "four_level"},
+            )
+
+        return response
     except Exception as e:
+        # Record error in LangFuse trace
+        if trace is not None:
+            trace.update(
+                output={"error": str(e)},
+                metadata={"status": "error"},
+            )
         raise HTTPException(status_code=500, detail=str(e))
 
 

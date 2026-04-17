@@ -100,6 +100,8 @@ services:
     environment:
       - NEO4J_AUTH=neo4j/ehs123456
       - NEO4J_PLUGINS=["apoc"]
+      - LANG=C.UTF-8
+      - LC_ALL=C.UTF-8
     volumes:
       - neo4j_data:/data
       - neo4j_logs:/logs
@@ -183,6 +185,7 @@ services:
     volumes:
       - /data/pip-cache:/root/.cache/pip
       - /data/models:/models
+    command: ["python", "-m", "uvicorn", "ai_service.server:app", "--host", "0.0.0.0", "--port", "8000"]
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -201,6 +204,7 @@ services:
       - "8080:8080"
     environment:
       - GRPC_AI_SERVICE_ADDRESS=ai-service:50051
+      - AI_SERVICE_URL=http://ai-service:8000
       - MAVEN_HOME=/root/.m2
     volumes:
       - /data/maven:/root/.m2

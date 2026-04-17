@@ -9,3 +9,4 @@ resources:
   - grafana-deployment.yaml
   - alert-rules.yaml
   - service-monitors.yaml
+  - langfuse-deployment.yaml
