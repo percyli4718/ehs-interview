@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ehs-ai-service
-  namespace: ehs-system
+  namespace: app
   labels:
     app: ehs-ai-service
     component: ai
@@ -26,7 +26,7 @@ spec:
       containers:
         - name: ai-service
           image: ehs-ai-service:latest
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Never
           command: ["python", "-m", "uvicorn", "ai_service.server:app", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - containerPort: 8000
@@ -39,7 +39,7 @@ spec:
             - name: MILVUS_URI
               value: "http://milvus:19530"
             - name: NEO4J_URI
-              value: "bolt://neo4j:7687"
+              value: "bolt://neo4j-svc:7687"
             - name: LANGFUSE_URL
               value: "http://langfuse:3000"
             - name: LANGFUSE_PUBLIC_KEY
@@ -80,7 +80,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: ehs-ai-service
-  namespace: ehs-system
+  namespace: app
   labels:
     app: ehs-ai-service
 spec:

@@ -1,10 +1,14 @@
 # EHS Frontend - Build stage
 FROM node:20-alpine AS builder
 
+# 使用阿里云 Alpine 镜像源
+RUN sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|g' /etc/apk/repositories
+
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci
+# 使用淘宝 npm 镜像
+RUN npm ci --registry=https://registry.npmmirror.com
 
 COPY . .
 RUN npm run build
