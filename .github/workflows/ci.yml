@@ -1,0 +1,122 @@
+name: EHS CI Pipeline
+on:
+  push:
+    branches: [main, feature/**]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────
+  # Job 1: 单元测试
+  # ──────────────────────────────────────────────────────────────────
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r python/requirements.txt
+
+      - name: Run unit tests
+        run: |
+          python -m pytest \
+            python/ai_service/clients/tests/ \
+            python/ai_service/prompts/tests/ \
+            python/ai_service/multimodal/tests/ \
+            python/ai_service/health/tests/ \
+            python/ai_service/tests/ \
+            python/scripts/tests/ \
+            -v --tb=short
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: pytest-report.html
+          retention-days: 7
+
+  # ──────────────────────────────────────────────────────────────────
+  # Job 2: RAG 质量评估 (Ragas)
+  # ──────────────────────────────────────────────────────────────────
+  ragas-eval:
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r python/requirements.txt
+
+      - name: Run Ragas evaluation
+        run: python scripts/run_ragas_eval.py
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+      - name: Upload eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ragas-eval-report
+          path: output/ragas_eval_report.json
+          retention-days: 30
+
+  # ──────────────────────────────────────────────────────────────────
+  # Job 3: Agent 行为评估
+  # ──────────────────────────────────────────────────────────────────
+  agent-eval:
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r python/requirements.txt
+
+      - name: Run Agent evaluation
+        run: python scripts/run_agent_eval.py
+
+      - name: Upload eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-eval-report
+          path: output/agent_eval_report.json
+          retention-days: 30
+
+  # ──────────────────────────────────────────────────────────────────
+  # Job 4: 构建 Docker 镜像
+  # ──────────────────────────────────────────────────────────────────
+  build:
+    runs-on: ubuntu-latest
+    needs: [test, ragas-eval, agent-eval]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build AI Service image
+        run: docker build -t ehs-ai-service:${{ github.sha }} -f python/Dockerfile python/
+
+      - name: Build Java Backend image
+        run: docker build -t ehs-java-backend:${{ github.sha }} -f backend/Dockerfile backend/
+
+      - name: Build Frontend image
+        run: docker build -t ehs-frontend:${{ github.sha }} -f frontend/Dockerfile frontend/

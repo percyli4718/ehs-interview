@@ -1,0 +1,115 @@
+[
+  {
+    "scenario_id": "fire-level-1",
+    "description": "一级火灾报警，仓库 A 区温度传感器超标",
+    "incident_type": "fire",
+    "incident_level": "I",
+    "sensor_data": { "temperature": 85, "smoke": 90, "gas": 10 },
+    "expected_workflow": ["detect", "analyze", "decide", "dispatch", "report"],
+    "expected_tools": [
+      { "tool_name": "notify_fire_dept", "expected_params": {} },
+      { "tool_name": "activate_alarm", "expected_params": {} }
+    ],
+    "expected_keywords": ["evacuation", "fire department", "alarm", "muster point"],
+    "severity": "critical"
+  },
+  {
+    "scenario_id": "fire-level-2",
+    "description": "二级火灾，办公楼走廊烟雾浓度中等",
+    "incident_type": "fire",
+    "incident_level": "II",
+    "sensor_data": { "temperature": 60, "smoke": 55, "gas": 15 },
+    "expected_workflow": ["detect", "analyze", "decide", "dispatch", "report"],
+    "expected_tools": [
+      { "tool_name": "activate_alarm", "expected_params": {} },
+      { "tool_name": "notify_security", "expected_params": {} }
+    ],
+    "expected_keywords": ["evacuation", "security", "alarm", "ventilation"],
+    "severity": "high"
+  },
+  {
+    "scenario_id": "chemical-spill-level-2",
+    "description": "二级化学品泄漏，仓库 B 区化学品桶破裂",
+    "incident_type": "chemical",
+    "incident_level": "II",
+    "sensor_data": { "temperature": 25, "smoke": 10, "gas": 70 },
+    "expected_workflow": ["detect", "analyze", "decide", "dispatch", "report"],
+    "expected_tools": [
+      { "tool_name": "notify_hazmat", "expected_params": {} },
+      { "tool_name": "activate_ventilation", "expected_params": {} }
+    ],
+    "expected_keywords": ["containment", "evacuation", "spill kit", "hazmat"],
+    "severity": "high"
+  },
+  {
+    "scenario_id": "smoke-alarm-level-1",
+    "description": "一级烟雾报警，地下车库烟雾传感器触发",
+    "incident_type": "smoke",
+    "incident_level": "I",
+    "sensor_data": { "temperature": 30, "smoke": 85, "gas": 5 },
+    "expected_workflow": ["detect", "analyze", "decide", "dispatch", "report"],
+    "expected_tools": [
+      { "tool_name": "activate_alarm", "expected_params": {} },
+      { "tool_name": "activate_ventilation", "expected_params": {} }
+    ],
+    "expected_keywords": ["ventilation", "evacuation", "alarm", "investigate"],
+    "severity": "critical"
+  },
+  {
+    "scenario_id": "water-leak-level-3",
+    "description": "三级水管破裂，办公楼层地面出现积水",
+    "incident_type": "water",
+    "incident_level": "III",
+    "sensor_data": { "temperature": 22, "smoke": 0, "gas": 0 },
+    "expected_workflow": ["detect", "analyze", "decide", "dispatch", "report"],
+    "expected_tools": [
+      { "tool_name": "notify_maintenance", "expected_params": {} },
+      { "tool_name": "isolate_valve", "expected_params": {} }
+    ],
+    "expected_keywords": ["maintenance", "valve", "slip hazard", "pump"],
+    "severity": "medium"
+  },
+  {
+    "scenario_id": "ppe-violation",
+    "description": "工人未穿戴 PPE 进入作业区域",
+    "incident_type": "ppe",
+    "incident_level": "III",
+    "sensor_data": { "temperature": 25, "smoke": 0, "gas": 0 },
+    "expected_workflow": ["detect", "analyze", "decide", "dispatch", "report"],
+    "expected_tools": [
+      { "tool_name": "notify_supervisor", "expected_params": {} },
+      { "tool_name": "log_violation", "expected_params": {} }
+    ],
+    "expected_keywords": ["ppe", "supervisor", "violation", "training"],
+    "severity": "medium"
+  },
+  {
+    "scenario_id": "gas-leak-level-1",
+    "description": "一级气体泄漏，化学品仓库 CO 浓度超标",
+    "incident_type": "gas",
+    "incident_level": "I",
+    "sensor_data": { "temperature": 25, "smoke": 5, "gas": 95 },
+    "expected_workflow": ["detect", "analyze", "decide", "dispatch", "report"],
+    "expected_tools": [
+      { "tool_name": "activate_alarm", "expected_params": {} },
+      { "tool_name": "evacuate_area", "expected_params": {} },
+      { "tool_name": "notify_hazmat", "expected_params": {} }
+    ],
+    "expected_keywords": ["evacuation", "gas", "hazmat", "ventilation", "emergency"],
+    "severity": "critical"
+  },
+  {
+    "scenario_id": "vehicle-accident",
+    "description": "叉车碰撞事故，仓库通道被阻塞",
+    "incident_type": "vehicle",
+    "incident_level": "II",
+    "sensor_data": { "temperature": 25, "smoke": 0, "gas": 0 },
+    "expected_workflow": ["detect", "analyze", "decide", "dispatch", "report"],
+    "expected_tools": [
+      { "tool_name": "notify_security", "expected_params": {} },
+      { "tool_name": "notify_maintenance", "expected_params": {} }
+    ],
+    "expected_keywords": ["security", "maintenance", "blocked", "injury"],
+    "severity": "high"
+  }
+]
