@@ -44,7 +44,7 @@ public class RagController {
         this.meterRegistry = meterRegistry;
         this.ragRequestsTotal = Counter.builder("rag_requests_total")
                 .description("Total RAG retrieval requests")
-                .tags("application", "ehs-java-backend")
+                .tags("application", "ehs-java-backend", "status", "unknown")
                 .register(meterRegistry);
         this.ragLatencyTimer = Timer.builder("rag_latency_seconds")
                 .description("RAG retrieval latency in seconds")
@@ -114,7 +114,9 @@ public class RagController {
 
             long latencyNs = System.nanoTime() - startTime;
             ragLatencyTimer.record(latencyNs, java.util.concurrent.TimeUnit.NANOSECONDS);
-            ragRequestsTotal.increment();
+            Counter.builder("rag_requests_total")
+                    .tags("application", "ehs-java-backend", "status", "success")
+                    .register(meterRegistry).increment();
 
             return ResponseEntity.ok(Map.of(
                     "documents", result.documents(),
@@ -125,7 +127,9 @@ public class RagController {
         } catch (Exception e) {
             long latencyNs = System.nanoTime() - startTime;
             ragLatencyTimer.record(latencyNs, java.util.concurrent.TimeUnit.NANOSECONDS);
-            ragRequestsTotal.increment();
+            Counter.builder("rag_requests_total")
+                    .tags("application", "ehs-java-backend", "status", "error")
+                    .register(meterRegistry).increment();
             logger.error("RAG 检索失败", e);
             return ResponseEntity.status(503)
                     .body(Map.of(

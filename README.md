@@ -2,6 +2,8 @@
 
 > 基于 GraphRAG + Multi-Agent + LLMOps 的企业级 AI 安保决策系统
 
+> **⚠️ 演示环境声明**：本项目为面试展示项目，所有密码（`ehs123456`、`minioadmin` 等）均为弱密码且明文存储在代码和 K8s manifests 中，未使用 Secret 管理或加密方案。生产环境必须使用 Sealed Secrets / SOPS / External Secrets Operator，禁止将任何凭据提交到版本控制。
+
 ## 核心能力
 
 - **GraphRAG 三路召回**: Elasticsearch (BM25) + Milvus (向量) + Neo4j (图谱) + BGE Reranker

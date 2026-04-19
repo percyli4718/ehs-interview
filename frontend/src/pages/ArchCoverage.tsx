@@ -10,6 +10,7 @@ const ArchCoverage: React.FC = () => {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  const total = items.length || 1;
   const done = items.filter(i => i.status === 'done');
   const inProgress = items.filter(i => i.status === 'in-progress');
   const missing = items.filter(i => i.status === 'missing');
@@ -48,12 +49,12 @@ const ArchCoverage: React.FC = () => {
       <div className="mb-6">
         <div className="flex justify-between text-sm text-gray-600 mb-2">
           <span>总完成度</span>
-          <span>{done.length}/{items.length} ({Math.round((done.length / items.length) * 100)}%)</span>
+          <span>{done.length}/{items.length} ({Math.round((done.length / total) * 100)}%)</span>
         </div>
         <div className="h-3 bg-gray-200 rounded-full overflow-hidden flex">
-          <div className="bg-green-500 h-full" style={{ width: `${(done.length / items.length) * 100}%` }} />
-          <div className="bg-amber-500 h-full" style={{ width: `${(inProgress.length / items.length) * 100}%` }} />
-          <div className="bg-red-400 h-full" style={{ width: `${(missing.length / items.length) * 100}%` }} />
+          <div className="bg-green-500 h-full" style={{ width: `${(done.length / total) * 100}%` }} />
+          <div className="bg-amber-500 h-full" style={{ width: `${(inProgress.length / total) * 100}%` }} />
+          <div className="bg-red-400 h-full" style={{ width: `${(missing.length / total) * 100}%` }} />
         </div>
         <div className="flex gap-4 text-xs text-gray-500 mt-2">
           <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-green-500 inline-block" />已有</span>
