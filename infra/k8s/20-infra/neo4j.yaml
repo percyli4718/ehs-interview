@@ -40,7 +40,10 @@ spec:
               protocol: TCP
           env:
             - name: NEO4J_AUTH
-              value: "neo4j/ehs123456"
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: NEO4J_AUTH
             - name: NEO4J_PLUGINS
               value: '["apoc"]'
             - name: LANG

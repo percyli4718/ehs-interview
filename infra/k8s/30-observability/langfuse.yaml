@@ -51,7 +51,10 @@ spec:
             - name: NEXTAUTH_URL
               value: "http://localhost:3000"
             - name: NEXTAUTH_SECRET
-              value: "mysecret"
+              valueFrom:
+                secretKeyRef:
+                  name: ehs-secrets
+                  key: LANGFUSE_NEXTAUTH_SECRET
           resources:
             requests:
               cpu: 200m
