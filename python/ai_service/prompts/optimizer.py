@@ -13,8 +13,12 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
+import tempfile
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
+
+import yaml
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +45,7 @@ class OptimizationRound:
             "score": round(self.score, 4),
             "kept": self.kept,
             "mutations": self.mutations,
+            "candidate_content": self.candidate_content,
         }
 
 
@@ -225,12 +230,9 @@ class AutoResearchOptimizer:
                 new_version = self._compute_next_version(best_version)
                 try:
                     # Create a temp YAML for the candidate
-                    import tempfile
-                    import os
                     with tempfile.NamedTemporaryFile(
                         mode="w", suffix=".yaml", delete=False
                     ) as tmp:
-                        import yaml
                         yaml.dump({
                             "id": prompt_id,
                             "name": active.name,
@@ -241,13 +243,15 @@ class AutoResearchOptimizer:
                         }, tmp)
                         tmp_path = tmp.name
 
-                    self.registry.register(
-                        prompt_id, tmp_path, new_version, score=score
-                    )
-                    self.registry.set_active(prompt_id, new_version)
-
-                    # Cleanup temp file
-                    os.unlink(tmp_path)
+                    try:
+                        self.registry.register(
+                            prompt_id, tmp_path, new_version, score=score
+                        )
+                        self.registry.set_active(prompt_id, new_version)
+                    finally:
+                        # Cleanup temp file even if register fails
+                        if os.path.exists(tmp_path):
+                            os.unlink(tmp_path)
 
                     best_score = score
                     best_content = candidate_content
