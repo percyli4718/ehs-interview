@@ -2,7 +2,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: prometheus-alerts
-  namespace: ehs-system
+  namespace: app
 data:
   alerts.yml: |
     groups:
@@ -10,7 +10,7 @@ data:
         rules:
           # Java Pod 重启频繁
           - alert: JavaPodFrequentRestarts
-            expr: increase(kube_pod_container_status_restarts_total{namespace="ehs-system",container="java-backend"}[5m]) > 3
+            expr: increase(kube_pod_container_status_restarts_total{namespace="app",container="java-backend"}[5m]) > 3
             for: 5m
             labels:
               severity: warning
@@ -30,7 +30,7 @@ data:
 
           # 5xx 错误率过高
           - alert: High5xxErrorRate
-            expr: rate(http_requests_total{status=~"5..",namespace="ehs-system"}[5m]) / rate(http_requests_total{namespace="ehs-system"}[5m]) > 0.05
+            expr: rate(http_requests_total{status=~"5..",namespace="app"}[5m]) / rate(http_requests_total{namespace="app"}[5m]) > 0.05
             for: 2m
             labels:
               severity: critical

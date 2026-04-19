@@ -2,20 +2,20 @@ apiVersion: networking.istio.io/v1beta1
 kind: Sidecar
 metadata:
   name: api-sidecar
-  namespace: ehs-system
+  namespace: app
 spec:
   workloadSelector:
     labels:
       component: api
   egress:
     - hosts:
-        - "ehs-system/ehs-ai-service"
-        - "ehs-system/ehs-postgres"
-        - "ehs-system/ehs-redis"
-        - "ehs-system/ehs-elasticsearch"
-        - "ehs-system/ehs-milvus"
-        - "ehs-system/ehs-neo4j"
-        - "ehs-system/ehs-java-backend"
+        - "app/ehs-ai-service"
+        - "app/ehs-postgres"
+        - "app/ehs-redis"
+        - "app/ehs-elasticsearch"
+        - "app/ehs-milvus"
+        - "app/ehs-neo4j"
+        - "app/ehs-java-backend"
         - "istio-system/*"
         - "mesh"
   ingress:

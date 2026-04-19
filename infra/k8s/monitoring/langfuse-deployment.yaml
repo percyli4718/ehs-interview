@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ehs-langfuse
-  namespace: ehs-system
+  namespace: app
   labels:
     app: ehs-langfuse
     component: monitoring
@@ -25,7 +25,7 @@ spec:
               name: http
           env:
             - name: DATABASE_URL
-              value: "postgresql://postgres:ehs123456@ehs-postgres.ehs-system.svc.cluster.local:5432/langfuse"
+              value: "postgresql://postgres:ehs123456@ehs-postgres.app.svc.cluster.local:5432/langfuse"
             - name: SALT
               valueFrom:
                 secretKeyRef:
@@ -55,7 +55,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: ehs-langfuse
-  namespace: ehs-system
+  namespace: app
 spec:
   selector:
     app: ehs-langfuse

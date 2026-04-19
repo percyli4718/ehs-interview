@@ -7,7 +7,7 @@
 # kind: ServiceMonitor
 # metadata:
 #   name: ehs-java-backend-monitor
-#   namespace: ehs-system
+#   namespace: app
 # spec:
 #   selector:
 #     matchLabels:
@@ -22,7 +22,7 @@
 # kind: ServiceMonitor
 # metadata:
 #   name: ehs-ai-service-monitor
-#   namespace: ehs-system
+#   namespace: app
 # spec:
 #   selector:
 #     matchLabels:
@@ -37,7 +37,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: ai-service-metrics
-  namespace: ehs-system
+  namespace: app
 data:
   # Python 代码中添加 /metrics 端点
   metrics_endpoint.py: |

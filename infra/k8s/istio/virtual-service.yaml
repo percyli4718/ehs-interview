@@ -2,7 +2,7 @@ apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
   name: ehs-vs
-  namespace: ehs-system
+  namespace: app
 spec:
   hosts:
     - "ehs.local"
@@ -16,7 +16,7 @@ spec:
             prefix: /api/ai
       route:
         - destination:
-            host: ehs-ai-service.ehs-system.svc.cluster.local
+            host: ehs-ai-service.app.svc.cluster.local
             port:
               number: 8000
       timeout: 300s
@@ -30,7 +30,7 @@ spec:
             prefix: /api
       route:
         - destination:
-            host: ehs-java-backend.ehs-system.svc.cluster.local
+            host: ehs-java-backend.app.svc.cluster.local
             port:
               number: 8080
       timeout: 60s
@@ -41,6 +41,6 @@ spec:
     # Root path routes to Frontend (catch-all)
     - route:
         - destination:
-            host: ehs-frontend.ehs-system.svc.cluster.local
+            host: ehs-frontend.app.svc.cluster.local
             port:
               number: 80

@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ehs-redis
-  namespace: ehs-system
+  namespace: app
   labels:
     app: ehs-redis
     component: cache
@@ -52,7 +52,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: ehs-redis
-  namespace: ehs-system
+  namespace: app
 spec:
   selector:
     app: ehs-redis
