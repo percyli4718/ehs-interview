@@ -46,12 +46,13 @@ class TestVLLMConfig:
             assert config.max_tokens == 4096
             assert config.temperature == 0.3
 
-    def test_singleton_getter(self):
-        """测试单例 getter 返回新实例"""
+    def test_factory_returns_new_instances(self):
+        """测试 get_vllm_config() 每次返回新实例（工厂模式，非单例）"""
         config1 = get_vllm_config()
         config2 = get_vllm_config()
         assert isinstance(config1, VLLMConfig)
         assert isinstance(config2, VLLMConfig)
+        assert config1 is not config2  # factory, not singleton
 
 
 class TestVLLMClient:
@@ -69,10 +70,14 @@ class TestVLLMClient:
     @patch("ai_service.clients.vllm_client.AsyncOpenAI")
     def test_init_with_default_config(self, mock_openai):
         """测试使用默认配置初始化"""
+        for key in ["VLLM_BASE_URL", "VLLM_MODEL", "VLLM_API_KEY"]:
+            if key in os.environ:
+                del os.environ[key]
         client = VLLMClient()
         mock_openai.assert_called_once()
         call_kwargs = mock_openai.call_args[1]
-        assert call_kwargs["api_key"] in ("empty", "test-key")
+        assert call_kwargs["base_url"] == "http://localhost:8001/v1"
+        assert call_kwargs["api_key"] == "empty"
         assert client.config is not None
 
     @patch("ai_service.clients.vllm_client.AsyncOpenAI")
@@ -152,8 +157,23 @@ class TestVLLMClient:
                 side_effect=Exception("Connection refused")
             )
 
+            # Spy on _record_metrics
+            recorded_metrics = []
+            original_record = client._record_metrics
+
+            def spy_record(model, status, usage=None):
+                recorded_metrics.append((model, status, usage))
+                original_record(model, status, usage)
+
+            client._record_metrics = spy_record
+
             with pytest.raises(Exception, match="Connection refused"):
                 await client.generate("fail")
+
+            # Verify error metrics were recorded
+            assert len(recorded_metrics) == 1
+            assert recorded_metrics[0][0] == "test-model"
+            assert recorded_metrics[0][1] == "error"
 
     @pytest.mark.asyncio
     async def test_generate_stream_yields_chunks(self):
