@@ -1,19 +1,87 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
+import axios from 'axios';
 import ForceGraph2D from 'react-force-graph-2d';
 import ArchLayout from '../components/ArchLayout';
-import { useMock } from '../mocks/useMock';
-import { istioNodes, istioEdges, routeRules, RouteRule } from '../mocks/istio';
+
+// --- TypeScript interfaces matching the backend API ---
+
+interface Port {
+  number: number;
+  protocol: string;
+  name: string;
+}
+
+interface RouteRule {
+  match: string;
+  destination: string;
+  port: number;
+  timeout?: string;
+  retries?: number;
+}
+
+interface DestinationRule {
+  name: string;
+  host: string;
+  trafficPolicy: string;
+}
+
+interface SidecarConfig {
+  outboundTrafficPolicy: string;
+  ingress: string[];
+  egress: string[];
+}
+
+interface TopologyNode {
+  id: string;
+  label: string;
+  type: string;
+  port: number;
+  protocol: string;
+  mtls: boolean;
+  circuitBreaker: string;
+  sidecar: boolean;
+}
+
+interface TopologyEdge {
+  source: string;
+  target: string;
+  mtls: boolean;
+  traffic: string;
+}
+
+interface Topology {
+  nodes: TopologyNode[];
+  edges: TopologyEdge[];
+}
+
+interface IstioResponse {
+  gateway: {
+    hosts: string[];
+    ports: Port[];
+  };
+  virtual_service: {
+    hosts: string[];
+    routes: RouteRule[];
+  };
+  destination_rules: DestinationRule[];
+  sidecar_config: SidecarConfig;
+  topology: Topology;
+}
+
+// --- Component ---
 
 const ArchIstio: React.FC = () => {
-  const { data: nodes } = useMock(istioNodes);
-  const { data: edges } = useMock(istioEdges);
-  const { data: routes } = useMock(routeRules);
+  const [nodes, setNodes] = useState<TopologyNode[]>([]);
+  const [edges, setEdges] = useState<TopologyEdge[]>([]);
+  const [routes, setRoutes] = useState<RouteRule[]>([]);
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<number | null>(null);
   const [containerRef, setContainerRef] = useState<HTMLDivElement | null>(null);
   const [dimensions, setDimensions] = useState({ width: 600, height: 384 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!containerRef) return;
     const observer = new ResizeObserver(entries => {
       for (const entry of entries) {
@@ -23,6 +91,26 @@ const ArchIstio: React.FC = () => {
     observer.observe(containerRef);
     return () => observer.disconnect();
   }, [containerRef]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    axios.get<IstioResponse>('/api/infra/istio')
+      .then(res => {
+        if (cancelled) return;
+        setNodes(res.data.topology.nodes);
+        setEdges(res.data.topology.edges);
+        setRoutes(res.data.virtual_service.routes);
+        setLoading(false);
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setError(err.response?.data?.message || err.message || 'Failed to fetch Istio data');
+        setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const graphData = useMemo(() => ({
     nodes: nodes.map(n => ({
@@ -54,6 +142,34 @@ const ArchIstio: React.FC = () => {
 
   const selectedNodeData = selectedNode ? nodes.find(n => n.id === selectedNode) : null;
   const selectedEdgeData = selectedEdge !== null ? edges[selectedEdge] : null;
+
+  if (loading) {
+    return (
+      <ArchLayout>
+        <div className="flex items-center justify-center h-96">
+          <div className="text-center">
+            <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-blue-500 border-r-transparent" />
+            <p className="mt-3 text-gray-500 text-sm">加载 Istio 网格拓扑...</p>
+          </div>
+        </div>
+      </ArchLayout>
+    );
+  }
+
+  if (error) {
+    return (
+      <ArchLayout>
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-gray-800">Istio 网格拓扑</h1>
+          <p className="text-gray-500 text-sm mt-1">Service Mesh · mTLS · 熔断 · 流量路由</p>
+        </div>
+        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">
+          <p className="text-red-700 font-medium">加载失败</p>
+          <p className="text-red-500 text-sm mt-1">{error}</p>
+        </div>
+      </ArchLayout>
+    );
+  }
 
   return (
     <ArchLayout>

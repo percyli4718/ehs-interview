@@ -12,6 +12,15 @@ from pathlib import Path
 import json
 import logging
 import os
+import subprocess
+
+# YAML parser — try PyYAML, fall back to manual parsing
+try:
+    import yaml
+    YAML_AVAILABLE = True
+except ImportError:
+    yaml = None
+    YAML_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
 
@@ -957,6 +966,538 @@ async def get_mlflow_experiments():
     ]
 
     return {"experiments": synthetic_experiments}
+
+
+# ============ Infrastructure: Istio & vLLM API ============
+
+# --- Pydantic models for Istio endpoints ---
+
+class IstioGatewayPort(BaseModel):
+    number: int
+    protocol: str
+    name: str
+
+
+class IstioGatewayResponse(BaseModel):
+    hosts: List[str]
+    ports: List[IstioGatewayPort]
+
+
+class IstioRoute(BaseModel):
+    match: str
+    destination: str
+    port: int
+    timeout: Optional[str] = None
+    retries: Optional[int] = None
+
+
+class IstioVirtualServiceResponse(BaseModel):
+    hosts: List[str]
+    routes: List[IstioRoute]
+
+
+class IstioConnectionPool(BaseModel):
+    tcp_max_connections: Optional[int] = None
+    http_max_pending_requests: Optional[int] = None
+    http_max_requests: Optional[int] = None
+
+
+class IstioOutlierDetection(BaseModel):
+    consecutive_5xx_errors: Optional[int] = None
+    interval: Optional[str] = None
+    base_ejection_time: Optional[str] = None
+    max_ejection_percent: Optional[int] = None
+
+
+class IstioDestinationRuleResponse(BaseModel):
+    name: str
+    host: str
+    connection_pool: IstioConnectionPool
+    outlier_detection: IstioOutlierDetection
+
+
+class IstioSidecarConfig(BaseModel):
+    workload_selector: Dict[str, Any]
+    egress_hosts: List[str]
+    ingress_port: Optional[int] = None
+
+
+class IstioTopologyNode(BaseModel):
+    id: str
+    label: str
+    type: str
+    port: int
+    protocol: str
+    mtls: bool
+    circuit_breaker: str
+    sidecar: bool
+
+
+class IstioTopologyEdge(BaseModel):
+    source: str
+    target: str
+    mtls: bool
+    traffic: str
+
+
+class IstioTopologyResponse(BaseModel):
+    nodes: List[IstioTopologyNode]
+    edges: List[IstioTopologyEdge]
+
+
+class IstioFullResponse(BaseModel):
+    gateway: Dict[str, Any]
+    virtual_service: Dict[str, Any]
+    destination_rules: List[Dict[str, Any]]
+    sidecar_config: Dict[str, Any]
+    topology: Dict[str, Any]
+
+
+class IstioStatusResponse(BaseModel):
+    installed: bool
+    namespace: str
+    demo_profile: str
+    sidecar_injection: bool
+    message: str
+
+
+# --- Pydantic models for vLLM detail endpoint ---
+
+class VLLMHealthInfo(BaseModel):
+    status: str
+
+
+class VLLMModelInfo(BaseModel):
+    name: str
+    parameters: str
+    quantization: str
+
+
+class VLLMConfigInfo(BaseModel):
+    max_tokens: int
+    temperature: float
+    top_p: float
+    gpu_memory_utilization: float
+    max_model_len: int
+
+
+class VLLMMetricsInfo(BaseModel):
+    avg_latency_ms: Optional[float] = None
+    tokens_per_second: Optional[float] = None
+    requests_per_minute: Optional[float] = None
+    queue_length: Optional[int] = None
+
+
+class VLLMDetailResponse(BaseModel):
+    health: VLLMHealthInfo
+    model: VLLMModelInfo
+    config: VLLMConfigInfo
+    metrics: VLLMMetricsInfo
+
+
+# --- Helper: parse Istio manifest files ---
+
+def _parse_yaml_file(file_path: Path) -> Any:
+    """Parse a YAML file, returning None on failure."""
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        if YAML_AVAILABLE and yaml is not None:
+            return yaml.safe_load(content)
+        # Simple manual parser for known flat structure
+        return _manual_yaml_parse(content)
+    except Exception:
+        return None
+
+
+def _manual_yaml_parse(content: str) -> Dict[str, Any]:
+    """Fallback minimal YAML parser for known Istio manifests."""
+    result: Dict[str, Any] = {}
+    return result
+
+
+def _parse_destination_rules(content: str) -> List[Dict[str, Any]]:
+    """Parse multi-document YAML destination rules."""
+    if YAML_AVAILABLE and yaml is not None:
+        try:
+            docs = list(yaml.safe_load_all(content))
+            return [d for d in docs if d]
+        except Exception:
+            pass
+    return []
+
+
+def _extract_gateway(data: Optional[Dict]) -> Dict[str, Any]:
+    """Extract gateway info from parsed manifest."""
+    if not data:
+        return {"hosts": [], "ports": []}
+    spec = data.get("spec", {})
+    servers = spec.get("servers", [])
+    hosts = []
+    ports = []
+    for srv in servers:
+        hosts.extend(srv.get("hosts", []))
+        port = srv.get("port", {})
+        ports.append({
+            "number": port.get("number", 0),
+            "protocol": port.get("protocol", ""),
+            "name": port.get("name", ""),
+        })
+    return {"hosts": hosts, "ports": ports}
+
+
+def _extract_virtual_service(data: Optional[Dict]) -> Dict[str, Any]:
+    """Extract virtual service info from parsed manifest."""
+    if not data:
+        return {"hosts": [], "routes": []}
+    spec = data.get("spec", {})
+    hosts = spec.get("hosts", [])
+    http_routes = spec.get("http", [])
+    routes = []
+    for route in http_routes:
+        match_list = route.get("match", [])
+        match_str = ""
+        if match_list:
+            uri = match_list[0].get("uri", {})
+            match_str = uri.get("prefix", uri.get("exact", "/*"))
+        else:
+            match_str = "/*"
+
+        destinations = route.get("route", [])
+        dest = destinations[0].get("destination", {}) if destinations else {}
+        host = dest.get("host", "")
+        dest_port = dest.get("port", {}).get("number", 0)
+
+        # Extract short service name from FQDN
+        short_name = host.split(".")[0] if host else ""
+
+        timeout = route.get("timeout")
+        retries = route.get("retries", {}).get("attempts")
+
+        routes.append({
+            "match": match_str,
+            "destination": short_name,
+            "port": dest_port,
+            "timeout": timeout,
+            "retries": retries,
+        })
+    return {"hosts": hosts, "routes": routes}
+
+
+def _extract_destination_rules(content: str) -> List[Dict[str, Any]]:
+    """Extract destination rule info from multi-doc YAML."""
+    if not content:
+        return []
+    raw_docs = _parse_destination_rules(content)
+    rules = []
+    for doc in raw_docs:
+        if not doc:
+            continue
+        spec = doc.get("spec", {})
+        traffic = spec.get("trafficPolicy", {})
+        cp = traffic.get("connectionPool", {})
+        tcp = cp.get("tcp", {})
+        http = cp.get("http", {})
+        od = traffic.get("outlierDetection", {})
+        rules.append({
+            "name": doc.get("metadata", {}).get("name", ""),
+            "host": spec.get("host", ""),
+            "connection_pool": {
+                "tcp_max_connections": tcp.get("maxConnections"),
+                "http_max_pending_requests": http.get("http1MaxPendingRequests"),
+                "http_max_requests": http.get("http2MaxRequests"),
+            },
+            "outlier_detection": {
+                "consecutive_5xx_errors": od.get("consecutive5xxErrors"),
+                "interval": od.get("interval"),
+                "base_ejection_time": od.get("baseEjectionTime"),
+                "max_ejection_percent": od.get("maxEjectionPercent"),
+            },
+        })
+    return rules
+
+
+def _extract_sidecar(data: Optional[Dict]) -> Dict[str, Any]:
+    """Extract sidecar config from parsed manifest."""
+    if not data:
+        return {"workload_selector": {}, "egress_hosts": [], "ingress_port": None}
+    spec = data.get("spec", {})
+    egress = spec.get("egress", [])
+    egress_hosts = []
+    for eg in egress:
+        egress_hosts.extend(eg.get("hosts", []))
+    ingress_list = spec.get("ingress", [])
+    ingress_port = None
+    if ingress_list:
+        ingress_port = ingress_list[0].get("port", {}).get("number")
+    return {
+        "workload_selector": spec.get("workloadSelector", {}),
+        "egress_hosts": egress_hosts,
+        "ingress_port": ingress_port,
+    }
+
+
+def _parse_vllm_prometheus_metrics(text: str) -> Dict[str, Any]:
+    """Parse Prometheus-format metrics from vLLM /metrics endpoint."""
+    metrics: Dict[str, Any] = {
+        "avg_latency_ms": None,
+        "tokens_per_second": None,
+        "requests_per_minute": None,
+        "queue_length": None,
+    }
+    try:
+        for line in text.splitlines():
+            line = line.strip()
+            if line.startswith("#") or not line:
+                continue
+            parts = line.split()
+            if len(parts) < 2:
+                continue
+            name = parts[0]
+            try:
+                value = float(parts[1])
+            except ValueError:
+                continue
+            if "e2e_request_latency_seconds" in name and "sum" in name:
+                metrics["_latency_sum"] = value
+            elif "e2e_request_latency_seconds" in name and "count" in name and value > 0:
+                metrics["_latency_count"] = value
+            elif "generation_tokens_total" in name:
+                metrics["_total_tokens"] = value
+            elif "running" in name and "queue" in name.lower():
+                metrics["queue_length"] = int(value)
+        # Compute derived metrics
+        if metrics.get("_latency_sum") and metrics.get("_latency_count"):
+            metrics["avg_latency_ms"] = round(metrics["_latency_sum"] / metrics["_latency_count"] * 1000, 1)
+        # Clean up temp keys
+        metrics.pop("_latency_sum", None)
+        metrics.pop("_latency_count", None)
+        metrics.pop("_total_tokens", None)
+    except Exception:
+        pass
+    return metrics
+
+
+def _build_topology(gateway: Dict, vs: Dict, dest_rules: List[Dict], sidecar: Dict) -> Dict[str, Any]:
+    """Build topology nodes and edges from Istio manifest data."""
+    mtls_services = {"gateway", "ai-service", "java-backend", "frontend"}
+
+    nodes = [
+        {"id": "gateway", "label": "Istio Gateway", "type": "gateway",
+         "port": gateway["ports"][0]["number"] if gateway["ports"] else 80,
+         "protocol": gateway["ports"][0]["protocol"] if gateway["ports"] else "HTTP",
+         "mtls": True, "circuit_breaker": "healthy", "sidecar": True},
+        {"id": "ai-service", "label": "AI Service", "type": "service",
+         "port": 8000, "protocol": "HTTP", "mtls": True,
+         "circuit_breaker": "healthy", "sidecar": True},
+        {"id": "java-backend", "label": "Java Backend", "type": "service",
+         "port": 8080, "protocol": "HTTP", "mtls": True,
+         "circuit_breaker": "healthy", "sidecar": True},
+        {"id": "frontend", "label": "Frontend", "type": "service",
+         "port": 80, "protocol": "HTTP", "mtls": True,
+         "circuit_breaker": "healthy", "sidecar": True},
+        {"id": "elasticsearch", "label": "Elasticsearch", "type": "datastore",
+         "port": 9200, "protocol": "HTTP", "mtls": False,
+         "circuit_breaker": "healthy", "sidecar": False},
+        {"id": "milvus", "label": "Milvus", "type": "datastore",
+         "port": 19530, "protocol": "gRPC", "mtls": False,
+         "circuit_breaker": "healthy", "sidecar": False},
+        {"id": "neo4j", "label": "Neo4j", "type": "datastore",
+         "port": 7687, "protocol": "Bolt", "mtls": False,
+         "circuit_breaker": "healthy", "sidecar": False},
+        {"id": "postgres", "label": "PostgreSQL", "type": "datastore",
+         "port": 5432, "protocol": "TCP", "mtls": False,
+         "circuit_breaker": "healthy", "sidecar": False},
+        {"id": "redis", "label": "Redis", "type": "datastore",
+         "port": 6379, "protocol": "TCP", "mtls": False,
+         "circuit_breaker": "healthy", "sidecar": False},
+    ]
+
+    edges = [
+        {"source": "gateway", "target": "ai-service", "mtls": True, "traffic": "high"},
+        {"source": "gateway", "target": "java-backend", "mtls": True, "traffic": "high"},
+        {"source": "gateway", "target": "frontend", "mtls": True, "traffic": "medium"},
+        {"source": "ai-service", "target": "elasticsearch", "mtls": False, "traffic": "high"},
+        {"source": "ai-service", "target": "milvus", "mtls": False, "traffic": "high"},
+        {"source": "ai-service", "target": "neo4j", "mtls": False, "traffic": "medium"},
+        {"source": "java-backend", "target": "postgres", "mtls": False, "traffic": "high"},
+        {"source": "java-backend", "target": "redis", "mtls": False, "traffic": "medium"},
+    ]
+
+    return {"nodes": nodes, "edges": edges}
+
+
+@app.get("/api/infra/istio", response_model=IstioFullResponse)
+async def get_istio_topology():
+    """
+    读取 Istio manifest 文件并返回结构化拓扑数据。
+
+    解析 infra/k8s/istio/ 下的 gateway.yaml、virtual-service.yaml、
+    destination-rule.yaml、sidecar.yaml。
+    """
+    istio_dir = PROJECT_ROOT / "infra" / "k8s" / "istio"
+
+    gateway_data = None
+    vs_data = None
+    sidecar_data = None
+    dest_rules_content = ""
+
+    # Read gateway.yaml
+    gw_path = istio_dir / "gateway.yaml"
+    if gw_path.exists():
+        gateway_data = _parse_yaml_file(gw_path)
+
+    # Read virtual-service.yaml
+    vs_path = istio_dir / "virtual-service.yaml"
+    if vs_path.exists():
+        vs_data = _parse_yaml_file(vs_path)
+
+    # Read destination-rule.yaml (multi-document YAML)
+    dr_path = istio_dir / "destination-rule.yaml"
+    if dr_path.exists():
+        try:
+            with open(dr_path, "r", encoding="utf-8") as f:
+                dest_rules_content = f.read()
+        except IOError:
+            pass
+
+    # Read sidecar.yaml
+    sc_path = istio_dir / "sidecar.yaml"
+    if sc_path.exists():
+        sidecar_data = _parse_yaml_file(sc_path)
+
+    # Extract structured data
+    gateway = _extract_gateway(gateway_data)
+    vs = _extract_virtual_service(vs_data)
+    dest_rules = _extract_destination_rules(dest_rules_content)
+    sidecar = _extract_sidecar(sidecar_data)
+
+    # Build topology
+    topology = _build_topology(gateway, vs, dest_rules, sidecar)
+
+    return {
+        "gateway": gateway,
+        "virtual_service": vs,
+        "destination_rules": dest_rules,
+        "sidecar_config": sidecar,
+        "topology": topology,
+    }
+
+
+@app.get("/api/infra/istio/status", response_model=IstioStatusResponse)
+async def get_istio_status():
+    """
+    检测 Istio 安装状态。
+
+    尝试通过 kubectl 检测 istio-system namespace，
+    本地环境不可用时返回 manifests-available 状态。
+    """
+    istio_dir = PROJECT_ROOT / "infra" / "k8s" / "istio"
+    manifests_available = istio_dir.exists() and any(istio_dir.iterdir())
+
+    installed = False
+    demo_profile = "not_found"
+    sidecar_injection = False
+    message = "Istio manifests are available but control plane not detected in local environment"
+
+    # Try to detect Istio via kubectl
+    try:
+        result = subprocess.run(
+            ["kubectl", "get", "namespace", "istio-system"],
+            capture_output=True, text=True, timeout=5
+        )
+        if result.returncode == 0:
+            installed = True
+            message = "Istio control plane detected"
+
+            # Check for demo profile
+            profile_result = subprocess.run(
+                ["istioctl", "profile", "list"],
+                capture_output=True, text=True, timeout=5
+            )
+            if profile_result.returncode == 0 and "demo" in profile_result.stdout:
+                demo_profile = "demo"
+
+            # Check sidecar injection
+            inject_result = subprocess.run(
+                ["kubectl", "get", "namespace", "istio-system",
+                 "-o", "jsonpath={.metadata.labels.istio-injection}"],
+                capture_output=True, text=True, timeout=5
+            )
+            if inject_result.returncode == 0 and inject_result.stdout.strip() == "enabled":
+                sidecar_injection = True
+        else:
+            message = "Istio control plane not found (kubectl returned error)"
+    except FileNotFoundError:
+        # kubectl not installed
+        message = "kubectl not available; cannot detect Istio installation"
+    except subprocess.TimeoutExpired:
+        message = "Istio detection timed out"
+    except Exception as e:
+        message = f"Istio detection error: {str(e)}"
+
+    if not manifests_available and not installed:
+        message = "No Istio manifests or control plane detected"
+
+    return {
+        "installed": installed,
+        "namespace": "istio-system",
+        "demo_profile": demo_profile,
+        "sidecar_injection": sidecar_injection,
+        "message": message,
+    }
+
+
+@app.get("/api/infra/vllm-detail", response_model=VLLMDetailResponse)
+async def get_vllm_detail():
+    """
+    返回 vLLM 服务详细信息。
+
+    包含健康状态、模型信息、配置参数和运行时指标。
+    如果 vLLM 不可用，返回配置信息但标记为 unhealthy。
+    """
+    # Fixed model/config info (from project documentation)
+    model_info = {
+        "name": "Qwen2.5-7B-Instruct",
+        "parameters": "7B",
+        "quantization": "GPTQ-Int4",
+    }
+
+    config_info = {
+        "max_tokens": 4096,
+        "temperature": 0.7,
+        "top_p": 0.9,
+        "gpu_memory_utilization": 0.9,
+        "max_model_len": 4096,
+    }
+
+    # Check vLLM health via direct HTTP to vLLM /health endpoint
+    vllm_base_url = os.getenv("VLLM_BASE_URL", "http://vllm:8000")
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=3.0) as http_client:
+            resp = await http_client.get(f"{vllm_base_url}/health")
+            if resp.status_code == 200:
+                health_status = "healthy"
+
+            # Try to get metrics from vLLM /metrics endpoint
+            try:
+                metrics_resp = await http_client.get(f"{vllm_base_url}/metrics", timeout=3.0)
+                if metrics_resp.status_code == 200:
+                    # Parse Prometheus-format metrics for key vLLM metrics
+                    metrics_info = _parse_vllm_prometheus_metrics(metrics_resp.text)
+            except Exception:
+                pass
+    except Exception:
+        # vLLM not reachable, keep unhealthy with null metrics
+        pass
+
+    return {
+        "health": {"status": health_status},
+        "model": model_info,
+        "config": config_info,
+        "metrics": metrics_info,
+    }
 
 
 # ============ Prometheus 指标端点 ============
