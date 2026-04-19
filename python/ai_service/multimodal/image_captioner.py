@@ -5,6 +5,7 @@
 1. VLM API 模式：调用 vLLM/OpenAI 兼容 API 提取场景描述
 2. Mock 模式：返回逼真的 EHS 场景描述（用于面试演示，无需 GPU）
 """
+import copy
 import logging
 import base64
 import os
@@ -82,8 +83,8 @@ def _match_mock_scenario(image_path: str) -> dict:
     basename = os.path.basename(image_path).lower()
     for keyword, scenario in _MOCK_SCENARIOS.items():
         if keyword in basename:
-            return scenario
-    return _DEFAULT_SCENARIO.copy()
+            return copy.deepcopy(scenario)
+    return copy.deepcopy(_DEFAULT_SCENARIO)
 
 
 class ImageCaptioner:

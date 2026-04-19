@@ -105,8 +105,8 @@ class VLLMClient:
         params: Dict[str, Any] = {
             "model": self._config.model,
             "prompt": prompt,
-            "max_tokens": kwargs.pop("max_tokens", self._config.max_tokens),
-            "temperature": kwargs.pop("temperature", self._config.temperature),
+            "max_tokens": kwargs.get("max_tokens", self._config.max_tokens),
+            "temperature": kwargs.get("temperature", self._config.temperature),
         }
         # 合并额外参数
         params.update(kwargs)

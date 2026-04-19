@@ -97,7 +97,7 @@ def apply_lora(model, lora_rank: int = 16, lora_alpha: int = 32, lora_dropout: f
         lora_dropout: Dropout probability for LoRA layers.
 
     Returns:
-        Model with LoRA adapters applied.
+        Tuple of (model with LoRA adapters, lora_config).
     """
     target_modules = ["q_proj", "v_proj", "k_proj", "o_proj"]
 
@@ -114,7 +114,7 @@ def apply_lora(model, lora_rank: int = 16, lora_alpha: int = 32, lora_dropout: f
           f"dropout={lora_dropout}, targets={target_modules}")
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
-    return model
+    return model, lora_config
 
 
 # ──────────────────────────────────────────────────────────────
@@ -136,6 +136,7 @@ def train(
     batch_size: int = 4,
     learning_rate: float = 2e-4,
     mlflow_tracker: MLflowTracker = None,
+    lora_config = None,
 ):
     """Run SFT training with MLflow logging.
 
@@ -191,14 +192,19 @@ def train(
 
     # Log to MLflow
     if mlflow_tracker:
+        lora_params = {}
+        if lora_config is not None:
+            lora_params = {
+                "lora_rank": lora_config.r,
+                "lora_alpha": lora_config.lora_alpha,
+                "lora_dropout": lora_config.lora_dropout,
+            }
         _log_to_mlflow(mlflow_tracker, train_result, output_dir, {
             "model": model.config._name_or_path,
             "num_epochs": num_epochs,
             "batch_size": batch_size,
             "learning_rate": learning_rate,
-            "lora_rank": lora_config.r,
-            "lora_alpha": lora_config.lora_alpha,
-            "lora_dropout": lora_config.lora_dropout,
+            **lora_params,
             "dataset_size": len(dataset),
         })
 
@@ -371,7 +377,7 @@ def main():
     model, tokenizer = load_base_model_4bit(args.model_name)
 
     # Apply LoRA
-    model = apply_lora(model)
+    model, lora_config = apply_lora(model)
 
     # Train
     train(
@@ -383,6 +389,7 @@ def main():
         batch_size=args.batch_size,
         learning_rate=args.learning_rate,
         mlflow_tracker=tracker,
+        lora_config=lora_config,
     )
 
     print("[DONE] QLoRA fine-tuning complete.")
