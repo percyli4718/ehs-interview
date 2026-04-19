@@ -314,6 +314,52 @@ class PromptRegistry:
             return None
         return max(versions.values(), key=lambda v: v.quality_score)
 
+    def discover_templates(self) -> int:
+        """自动发现并加载 prompts_dir 下的所有 YAML 模板。
+
+        扫描目录中所有 .yaml 文件，从文件内容提取 id 和 version，
+        注册到注册表中。
+
+        Returns:
+            成功加载的模板数量
+        """
+        if not self._prompts_dir or not self._prompts_dir.exists():
+            logger.warning(f"[PromptRegistry] Templates dir not found: {self._prompts_dir}")
+            return 0
+
+        count = 0
+        for yaml_file in sorted(self._prompts_dir.glob("*.yaml")):
+            try:
+                data = self._load_yaml(yaml_file)
+                prompt_id = data.get("id")
+                version = data.get("version")
+                if prompt_id and version:
+                    self.register(prompt_id, str(yaml_file), version)
+                    count += 1
+            except Exception as e:
+                logger.warning(f"[PromptRegistry] Failed to load {yaml_file}: {e}")
+
+        logger.info(f"[PromptRegistry] Discovered {count} templates from {self._prompts_dir}")
+        return count
+
+    def list_prompts(self) -> List[Dict[str, Any]]:
+        """列出所有已注册的 prompt。
+
+        Returns:
+            每个 prompt 的摘要信息（id, name, active_version, total_versions）
+        """
+        result = []
+        for prompt_id, versions in self._registry.items():
+            active = self._active.get(prompt_id)
+            active_version = versions.get(active)
+            result.append({
+                "id": prompt_id,
+                "name": active_version.name if active_version else "",
+                "active_version": active,
+                "total_versions": len(versions),
+            })
+        return sorted(result, key=lambda x: x["id"])
+
     # ── helpers ─────────────────────────────────────────────────────────
 
     @staticmethod

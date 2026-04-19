@@ -40,11 +40,16 @@ except ImportError:
 
 from .config import server_config, langfuse_config
 from .health import health_check
+from .health.vllm_health import vllm_health_check
 from .utils.logging_config import setup_logging
 from .utils.scenario_generator import list_scenarios, get_scenario, generate_random_scenario, scenario_to_dict
 from .agents.workflow import create_four_level_agent_workflow
 from .agents.state import AgentState, TaskState
 from .rag.graph_rag_service import GraphRAGService
+from .clients.vllm_client import VLLMClient
+from .multimodal.processor import MultimodalProcessor
+from .multimodal.image_captioner import MultimodalContext
+from .prompts.registry import PromptRegistry
 
 
 @asynccontextmanager
@@ -86,9 +91,30 @@ async def lifespan(app: FastAPI):
     else:
         app.state.langfuse = None
         logger.info("LangFuse tracing disabled or unavailable")
+
+    # 初始化 VLLMClient
+    app.state.vllm_client = VLLMClient()
+    logger.info("VLLMClient initialized")
+
+    # 初始化 MultimodalProcessor
+    app.state.multimodal_processor = MultimodalProcessor()
+    logger.info("MultimodalProcessor initialized")
+
+    # 初始化 PromptRegistry 并自动发现 YAML 模板
+    template_dir = os.path.join(os.path.dirname(__file__), "prompts", "templates")
+    app.state.prompt_registry = PromptRegistry(template_dir=template_dir)
+    n_templates = app.state.prompt_registry.discover_templates()
+    logger.info(f"PromptRegistry loaded {n_templates} templates")
+
     yield
     # 关闭时清理资源
     await app.state.graph_rag_service.close()
+    # 关闭 VLLMClient
+    await app.state.vllm_client.close()
+    logger.info("VLLMClient closed")
+    # 关闭 MultimodalProcessor
+    await app.state.multimodal_processor.close()
+    logger.info("MultimodalProcessor closed")
     # 关闭 LangFuse
     if app.state.langfuse is not None:
         app.state.langfuse.flush()
@@ -155,6 +181,12 @@ async def root():
         "version": server_config.version,
         "status": "running"
     }
+
+
+@app.get("/health/vllm")
+async def vllm_health():
+    """vLLM 服务健康检查"""
+    return await vllm_health_check()
 
 
 @app.get("/ready")
@@ -280,6 +312,192 @@ async def rag_retrieve(request: RetrieveRequest):
                 metadata={"status": "error"},
             )
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============ 多模态 RAG 检索 API ============
+
+class MultimodalRetrieveRequest(BaseModel):
+    """多模态检索请求"""
+    query: str
+    image_paths: List[str] = []
+    video_paths: List[str] = []
+    top_k: int = 10
+    enhance_with_multimodal: bool = True
+
+
+class MultimodalDocument(BaseModel):
+    """多模态文档模型"""
+    id: str
+    content: str
+    score: float
+    source: str
+    multimodal_context: Optional[Dict[str, Any]] = None
+
+
+class MultimodalRetrieveResponse(BaseModel):
+    """多模态检索响应"""
+    documents: List[MultimodalDocument]
+    multimodal_summary: Optional[str] = None
+    latency_ms: float
+    total: int
+
+
+@app.post("/api/rag/retrieve_multimodal", response_model=MultimodalRetrieveResponse)
+async def rag_retrieve_multimodal(request: MultimodalRetrieveRequest):
+    """
+    多模态 RAG 检索
+
+    先提取图像/视频的 MultimodalContext，
+    再将其注入到 GraphRAG 检索中增强召回。
+    """
+    processor: MultimodalProcessor = app.state.multimodal_processor
+    service: GraphRAGService = app.state.graph_rag_service
+    langfuse = app.state.langfuse
+
+    trace = None
+    if langfuse is not None:
+        trace = langfuse.trace(
+            name="rag_retrieve_multimodal",
+            input={"query": request.query, "image_paths": request.image_paths,
+                    "video_paths": request.video_paths},
+        )
+
+    try:
+        start_time = datetime.now()
+        multimodal_summary = None
+        enhanced_query = request.query
+
+        if request.image_paths or request.video_paths:
+            # 合并处理所有图像和视频
+            all_contexts = []
+            for img_path in request.image_paths:
+                ctx = await processor._image_captioner.caption(img_path)
+                all_contexts.append(ctx)
+            for vid_path in request.video_paths:
+                ctx = await processor._video_captioner.caption(vid_path)
+                all_contexts.append(ctx)
+
+            # 合并多模态上下文
+            if len(all_contexts) == 1:
+                combined = all_contexts[0]
+            else:
+                combined = MultimodalContext(
+                    objects=[o for ctx in all_contexts for o in ctx.objects],
+                    actions=[a for ctx in all_contexts for a in ctx.actions],
+                    hazards=[h for ctx in all_contexts for h in ctx.hazards],
+                    timestamp=all_contexts[-1].timestamp,
+                    source_type="multi",
+                    summary=". ".join(ctx.summary for ctx in all_contexts),
+                )
+            multimodal_summary = combined.summary
+            if request.enhance_with_multimodal:
+                enhanced_query = MultimodalProcessor.enhance_query(enhanced_query, combined)
+
+        documents = await service.retrieve(enhanced_query, request.top_k)
+        latency_ms = (datetime.now() - start_time).total_seconds() * 1000
+
+        result = {
+            "documents": [
+                MultimodalDocument(
+                    id=doc.id,
+                    content=doc.content,
+                    score=doc.score,
+                    source=doc.source,
+                    multimodal_context=None,
+                )
+                for doc in documents
+            ],
+            "multimodal_summary": multimodal_summary,
+            "latency_ms": latency_ms,
+            "total": len(documents),
+        }
+
+        if trace is not None:
+            trace.update(
+                output={"total": len(documents), "latency_ms": latency_ms},
+                metadata={"enhanced_query": enhanced_query},
+            )
+
+        return result
+    except HTTPException:
+        if trace is not None:
+            trace.update(output={"error": "HTTP error"}, metadata={"status": "error"})
+        raise
+    except Exception as e:
+        if trace is not None:
+            trace.update(output={"error": str(e)}, metadata={"status": "error"})
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============ Prompt 管理 API ============
+
+class PromptVersionResponse(BaseModel):
+    """Prompt 版本响应"""
+    id: str
+    name: str
+    version: str
+    content: str
+    description: str = ""
+    quality_score: float = 0.0
+    is_active: bool = False
+
+
+class PromptListResponse(BaseModel):
+    """Prompt 列表响应"""
+    prompts: List[Dict[str, Any]]
+
+
+class PromptVersionsResponse(BaseModel):
+    """Prompt 版本列表响应"""
+    prompt_id: str
+    versions: List[Dict[str, Any]]
+
+
+class RenderPromptResponse(BaseModel):
+    """渲染后的 Prompt 响应"""
+    rendered: str
+
+
+@app.get("/api/prompts", response_model=PromptListResponse)
+async def list_prompts():
+    """列出所有已注册的 Prompt 模板"""
+    registry = app.state.prompt_registry
+    return {"prompts": registry.list_prompts()}
+
+
+@app.get("/api/prompts/{prompt_id}")
+async def get_prompt(prompt_id: str, version: Optional[str] = None):
+    """获取指定 Prompt 模板内容"""
+    registry = app.state.prompt_registry
+    if version:
+        prompt = registry.get_version(prompt_id, version)
+    else:
+        prompt = registry.get_active_version(prompt_id)
+    if not prompt:
+        raise HTTPException(404, f"Prompt {prompt_id} not found")
+    return prompt.to_dict()
+
+
+@app.post("/api/prompts/{prompt_id}/render", response_model=RenderPromptResponse)
+async def render_prompt(prompt_id: str, variables: Dict[str, Any]):
+    """渲染 Prompt 模板（替换变量）"""
+    registry = app.state.prompt_registry
+    try:
+        content = registry.render(prompt_id, variables)
+        return {"rendered": content}
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.get("/api/prompts/{prompt_id}/versions", response_model=PromptVersionsResponse)
+async def list_prompt_versions(prompt_id: str):
+    """列出 Prompt 所有版本"""
+    registry = app.state.prompt_registry
+    versions = registry.list_versions(prompt_id)
+    return {
+        "prompt_id": prompt_id,
+        "versions": [v.to_dict() for v in versions],
+    }
 
 
 # ============ 四级 Agent 决策 API ============
