@@ -5,7 +5,7 @@ domain knowledge injection via QLoRA fine-tuning.
 """
 
 import random
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 
 EHS_INCIDENT_TYPES = [
@@ -23,14 +23,20 @@ EHS_LOCATIONS = [
 EHS_LEVELS = ["I", "II", "III", "IV"]  # I=highest severity
 
 
-def generate_ehs_scenario() -> Dict[str, str]:
-    """Generate a single synthetic EHS instruction-response training pair."""
-    incident_type = random.choice(EHS_INCIDENT_TYPES)
-    location = random.choice(EHS_LOCATIONS)
-    level = random.choice(EHS_LEVELS)
-    temp = round(random.uniform(25, 150), 1)
-    smoke = round(random.uniform(0.01, 1.0), 2)
-    gas = round(random.uniform(0, 0.8), 2)
+def generate_ehs_scenario(rng: Optional[random.Random] = None) -> Dict[str, str]:
+    """Generate a single synthetic EHS instruction-response training pair.
+
+    Args:
+        rng: Optional Random instance for reproducible generation.
+             If None, uses the global random module.
+    """
+    r = rng or random
+    incident_type = r.choice(EHS_INCIDENT_TYPES)
+    location = r.choice(EHS_LOCATIONS)
+    level = r.choice(EHS_LEVELS)
+    temp = round(r.uniform(25, 150), 1)
+    smoke = round(r.uniform(0.01, 1.0), 2)
+    gas = round(r.uniform(0, 0.8), 2)
 
     scenario_templates = {
         "fire": {
@@ -77,7 +83,7 @@ def generate_ehs_scenario() -> Dict[str, str]:
         },
         "fall_from_height": {
             "instruction": (
-                f"{location}发生高处坠落事故，一名作业人员从约{random.randint(2, 15)}米处坠落，"
+                f"{location}发生高处坠落事故，一名作业人员从约{r.randint(2, 15)}米处坠落，"
                 f"事故等级{level}级。请给出应急处置方案。"
             ),
             "response": _fall_response(location, level),
@@ -91,7 +97,7 @@ def generate_ehs_scenario() -> Dict[str, str]:
         },
         "hazmat_exposure": {
             "instruction": (
-                f"{location}发生危险化学品接触事故，{random.randint(1, 3)}名作业人员"
+                f"{location}发生危险化学品接触事故，{r.randint(1, 3)}名作业人员"
                 f"出现皮肤刺激症状，事故等级{level}级。请给出应急处置方案。"
             ),
             "response": _hazmat_response(location, level),
@@ -248,19 +254,20 @@ def _explosion_response(location, level, temp):
     return "\n".join(f"- {a}" for a in actions)
 
 
-def generate_training_data(num_samples: int = 500) -> List[Dict[str, str]]:
+def generate_training_data(num_samples: int = 500, seed: int = 42) -> List[Dict[str, str]]:
     """Generate synthetic EHS training samples.
 
     Args:
         num_samples: Number of instruction-response pairs to generate.
+        seed: Random seed for reproducible generation.
 
     Returns:
         List of dicts with 'instruction' and 'response' keys.
     """
-    random.seed(42)
+    rng = random.Random(seed)
     data = []
     for _ in range(num_samples):
-        sample = generate_ehs_scenario()
+        sample = generate_ehs_scenario(rng=rng)
         data.append(sample)
     return data
 

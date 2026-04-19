@@ -157,7 +157,7 @@ def train(
         per_device_train_batch_size=batch_size,
         gradient_accumulation_steps=2,
         learning_rate=learning_rate,
-        fp16=True,
+        bf16=True,  # matches bfloat16 compute dtype in 4-bit quantization
         logging_steps=10,
         save_strategy="epoch",
         save_total_limit=3,
@@ -191,14 +191,14 @@ def train(
 
     # Log to MLflow
     if mlflow_tracker:
-        _log_to_mlflow(mlflow_tracker, train_result, {
+        _log_to_mlflow(mlflow_tracker, train_result, output_dir, {
             "model": model.config._name_or_path,
             "num_epochs": num_epochs,
             "batch_size": batch_size,
             "learning_rate": learning_rate,
-            "lora_rank": 16,
-            "lora_alpha": 32,
-            "lora_dropout": 0.05,
+            "lora_rank": lora_config.r,
+            "lora_alpha": lora_config.lora_alpha,
+            "lora_dropout": lora_config.lora_dropout,
             "dataset_size": len(dataset),
         })
 
@@ -226,7 +226,7 @@ def _find_checkpoint(output_dir: str):
     return None
 
 
-def _log_to_mlflow(tracker: MLflowTracker, train_result, params: dict):
+def _log_to_mlflow(tracker: MLflowTracker, train_result, output_dir: str, params: dict):
     """Log training results to MLflow."""
     try:
         tracker.start_experiment(
@@ -241,9 +241,7 @@ def _log_to_mlflow(tracker: MLflowTracker, train_result, params: dict):
         tracker.log_metric("final_train_loss", train_result.metrics.get("loss", 0))
 
         # Log adapter config as artifact
-        adapter_config = os.path.join(
-            train_result.training_args.output_dir, "adapter_config.json"
-        )
+        adapter_config = os.path.join(output_dir, "adapter_config.json")
         if os.path.exists(adapter_config):
             tracker.log_artifact(adapter_config)
 
@@ -299,6 +297,12 @@ def parse_args():
         help="Number of synthetic training samples to generate (default: 500)",
     )
     parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Random seed for data generation (default: 42)",
+    )
+    parser.add_argument(
         "--mlflow_uri",
         type=str,
         default=None,
@@ -331,7 +335,7 @@ def main():
 
     # Generate training data
     print(f"[INFO] Generating {args.num_samples} synthetic EHS training samples...")
-    raw_data = generate_training_data(num_samples=args.num_samples)
+    raw_data = generate_training_data(num_samples=args.num_samples, seed=args.seed)
     dataset = build_dataset(raw_data)
     print(f"[INFO] Dataset built: {len(dataset)} samples")
 
