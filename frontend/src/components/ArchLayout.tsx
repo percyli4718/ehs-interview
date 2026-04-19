@@ -9,6 +9,7 @@ const navItems = [
   { path: '/arch/monitoring', label: '监控告警', icon: '📈' },
   { path: '/arch/llmops', label: 'LLMOps', icon: '🤖' },
   { path: '/arch/evals', label: 'RAG 评估', icon: '🔍' },
+  { path: '/arch/mlflow', label: 'MLflow 实验', icon: '🧪' },
 ];
 
 interface ArchLayoutProps {

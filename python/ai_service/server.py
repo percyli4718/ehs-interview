@@ -8,6 +8,8 @@ from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from datetime import datetime
+from pathlib import Path
+import json
 import logging
 import os
 
@@ -619,6 +621,342 @@ async def agent_decide(request: DecisionRequest):
                 metadata={"status": "error"},
             )
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============ Evaluation Report API ============
+
+# Project root: server.py -> ai_service/ -> python/ -> project root
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+OUTPUT_DIR = PROJECT_ROOT / "output"
+EVAL_PASS_THRESHOLD = 0.7
+
+
+# --- Pydantic models for eval endpoints ---
+
+class RagasMetricStats(BaseModel):
+    mean: float
+    min: float
+    max: float
+
+
+class RagasDetail(BaseModel):
+    question: str
+    faithfulness: float
+    answer_relevance: float
+    context_recall: float
+
+
+class RagasEvalResponse(BaseModel):
+    timestamp: str
+    total_questions: int
+    metrics: Dict[str, RagasMetricStats]
+    pass_threshold: float
+    details: List[RagasDetail]
+
+
+class AgentMetricStats(BaseModel):
+    mean: float
+    min: float
+    max: float
+    pass_rate: float
+
+
+class AgentDetail(BaseModel):
+    scenario_id: str
+    description: str
+    tool_call_score: float
+    workflow_score: float
+    response_relevance_score: float
+    overall_score: float
+
+
+class AgentEvalResponse(BaseModel):
+    timestamp: str
+    total_scenarios: int
+    metrics: Dict[str, AgentMetricStats]
+    pass_threshold: float
+    details: List[AgentDetail]
+
+
+class HistoryEntry(BaseModel):
+    id: str
+    timestamp: str
+    faithfulness: float
+    context_recall: float
+    context_precision: float
+    answer_relevance: float
+    tool_call_accuracy: float
+    workflow_completeness: float
+    passed: bool
+
+
+class EvalHistoryResponse(BaseModel):
+    evaluations: List[HistoryEntry]
+
+
+class MLflowRun(BaseModel):
+    run_id: str
+    status: str
+    metrics: Dict[str, float]
+    params: Dict[str, Any]
+    start_time: str
+
+
+class MLflowExperiment(BaseModel):
+    name: str
+    description: str = ""
+    runs: List[MLflowRun]
+
+
+class MLflowExperimentsResponse(BaseModel):
+    experiments: List[MLflowExperiment]
+
+
+@app.get("/api/evals/ragas", response_model=RagasEvalResponse)
+async def get_ragas_eval():
+    """
+    Ragas 评估报告
+
+    读取 output/ragas_eval_report.json，返回 RAG 评估结果。
+    """
+    report_path = OUTPUT_DIR / "ragas_eval_report.json"
+    if not report_path.exists():
+        raise HTTPException(status_code=404, detail="No Ragas evaluation report found")
+
+    try:
+        with open(report_path, "r", encoding="utf-8") as f:
+            report = json.load(f)
+    except (json.JSONDecodeError, IOError) as e:
+        raise HTTPException(status_code=500, detail=f"Failed to read Ragas report: {e}")
+
+    return report
+
+
+@app.get("/api/evals/agent", response_model=AgentEvalResponse)
+async def get_agent_eval():
+    """
+    Agent 评估报告
+
+    读取 output/agent_eval_report.json，返回 Agent 行为评估结果。
+    """
+    report_path = OUTPUT_DIR / "agent_eval_report.json"
+    if not report_path.exists():
+        raise HTTPException(status_code=404, detail="No Agent evaluation report found")
+
+    try:
+        with open(report_path, "r", encoding="utf-8") as f:
+            report = json.load(f)
+    except (json.JSONDecodeError, IOError) as e:
+        raise HTTPException(status_code=500, detail=f"Failed to read Agent report: {e}")
+
+    return report
+
+
+@app.get("/api/evals/history", response_model=EvalHistoryResponse)
+async def get_eval_history():
+    """
+    评估历史
+
+    合并 Ragas 和 Agent 两份报告，按时间戳交错排列，
+    返回前端友好的历史记录格式。
+    """
+    entries: list[dict] = []
+
+    # Load Ragas report entries
+    ragas_path = OUTPUT_DIR / "ragas_eval_report.json"
+    if ragas_path.exists():
+        try:
+            with open(ragas_path, "r", encoding="utf-8") as f:
+                ragas_report = json.load(f)
+            for detail in ragas_report.get("details", []):
+                metrics = [
+                    detail.get("faithfulness", 0.0),
+                    detail.get("context_recall", 0.0),
+                    detail.get("context_precision", 0.0),
+                    detail.get("answer_relevance", 0.0),
+                ]
+                passed = all(m >= EVAL_PASS_THRESHOLD for m in metrics if m > 0)
+                entries.append({
+                    "timestamp": ragas_report.get("timestamp", ""),
+                    "faithfulness": detail.get("faithfulness", 0.0),
+                    "context_recall": detail.get("context_recall", 0.0),
+                    "context_precision": detail.get("context_precision", 0.0),
+                    "answer_relevance": detail.get("answer_relevance", 0.0),
+                    "tool_call_accuracy": 0.0,
+                    "workflow_completeness": 0.0,
+                    "passed": passed,
+                })
+        except (json.JSONDecodeError, IOError):
+            pass  # Skip unreadable Ragas report
+
+    # Load Agent report entries
+    agent_path = OUTPUT_DIR / "agent_eval_report.json"
+    if agent_path.exists():
+        try:
+            with open(agent_path, "r", encoding="utf-8") as f:
+                agent_report = json.load(f)
+            for detail in agent_report.get("details", []):
+                tool_call_accuracy = detail.get("tool_call_score", 0.0)
+                workflow_completeness = detail.get("workflow_score", 0.0)
+                faithfulness = 0.0
+                context_recall = 0.0
+                context_precision = 0.0
+                answer_relevance = 0.0
+                passed = all(
+                    m >= EVAL_PASS_THRESHOLD
+                    for m in [faithfulness, context_recall, context_precision,
+                              answer_relevance, tool_call_accuracy, workflow_completeness]
+                )
+                entries.append({
+                    "timestamp": agent_report.get("timestamp", ""),
+                    "faithfulness": faithfulness,
+                    "context_recall": context_recall,
+                    "context_precision": context_precision,
+                    "answer_relevance": answer_relevance,
+                    "tool_call_accuracy": tool_call_accuracy,
+                    "workflow_completeness": workflow_completeness,
+                    "passed": passed,
+                })
+        except (json.JSONDecodeError, IOError):
+            pass  # Skip unreadable Agent report
+
+    # Sort by timestamp (interleave chronologically)
+    entries.sort(key=lambda x: x["timestamp"])
+
+    # Assign sequential IDs
+    evaluations = []
+    for idx, entry in enumerate(entries, start=1):
+        evaluations.append(HistoryEntry(
+            id=f"eval-{idx}",
+            **entry,
+        ))
+
+    return {"evaluations": evaluations}
+
+
+@app.get("/api/evals/mlflow-experiments", response_model=MLflowExperimentsResponse)
+async def get_mlflow_experiments():
+    """
+    MLflow 实验数据
+
+    尝试从 PostgreSQL MLflow 数据库读取，不可用时返回合成演示数据。
+    """
+    # Try to query PostgreSQL MLflow database
+    try:
+        import psycopg2
+        conn = psycopg2.connect(
+            host="postgres",
+            database="mlflow",
+            user="mlflow",
+            password=os.getenv("MLFLOW_DB_PASSWORD", "mlflow"),
+            connect_timeout=3,
+        )
+        cur = conn.cursor()
+        # Query experiments and runs from MLflow tracking DB
+        cur.execute("SELECT experiment_id, name FROM experiments ORDER BY experiment_id")
+        experiments_rows = cur.fetchall()
+
+        experiments = []
+        for exp_id, exp_name in experiments_rows:
+            cur.execute(
+                "SELECT run_uuid, status, start_time, end_time FROM runs "
+                "WHERE experiment_id = %s ORDER BY start_time DESC LIMIT 10",
+                (exp_id,),
+            )
+            run_rows = cur.fetchall()
+            runs = []
+            for run_uuid, status, start_time, _end_time in run_rows:
+                cur.execute(
+                    "SELECT key, value FROM metrics WHERE run_uuid = %s",
+                    (run_uuid,),
+                )
+                metrics = {row[0]: float(row[1]) for row in cur.fetchall()}
+
+                cur.execute(
+                    "SELECT key, value FROM params WHERE run_uuid = %s",
+                    (run_uuid,),
+                )
+                params = {row[0]: row[1] for row in cur.fetchall()}
+
+                runs.append(MLflowRun(
+                    run_id=run_uuid,
+                    status=status or "UNKNOWN",
+                    metrics=metrics,
+                    params=params,
+                    start_time=datetime.fromtimestamp(start_time / 1000).isoformat() if start_time else "",
+                ))
+
+            experiments.append(MLflowExperiment(name=exp_name, runs=runs))
+
+        cur.close()
+        conn.close()
+
+        if experiments:
+            return {"experiments": experiments}
+
+    except Exception:
+        # DB unavailable — fall through to synthetic data
+        pass
+
+    # Synthetic demo data — realistic-looking MLflow experiments
+    synthetic_experiments = [
+        MLflowExperiment(
+            name="ehs-qlora-prompt-optimization",
+            description="QLoRA fine-tuning with prompt optimization",
+            runs=[
+                MLflowRun(
+                    run_id="run-001",
+                    status="FINISHED",
+                    metrics={"loss": 0.023, "accuracy": 0.92},
+                    params={"epochs": 10, "lr": 0.001},
+                    start_time="2026-04-18T10:00:00",
+                ),
+                MLflowRun(
+                    run_id="run-002",
+                    status="FINISHED",
+                    metrics={"loss": 0.018, "accuracy": 0.94},
+                    params={"epochs": 15, "lr": 0.0005},
+                    start_time="2026-04-18T14:00:00",
+                ),
+                MLflowRun(
+                    run_id="run-003",
+                    status="RUNNING",
+                    metrics={"loss": 0.031},
+                    params={"epochs": 20, "lr": 0.002},
+                    start_time="2026-04-19T08:00:00",
+                ),
+            ],
+        ),
+        MLflowExperiment(
+            name="ehs-rag-retrieval-tuning",
+            description="GraphRAG retrieval parameter optimization",
+            runs=[
+                MLflowRun(
+                    run_id="run-004",
+                    status="FINISHED",
+                    metrics={"loss": 0.045, "accuracy": 0.87},
+                    params={"top_k": 5, "rerank": True},
+                    start_time="2026-04-17T09:00:00",
+                ),
+                MLflowRun(
+                    run_id="run-005",
+                    status="FINISHED",
+                    metrics={"loss": 0.038, "accuracy": 0.89},
+                    params={"top_k": 10, "rerank": True},
+                    start_time="2026-04-17T11:00:00",
+                ),
+                MLflowRun(
+                    run_id="run-006",
+                    status="FAILED",
+                    metrics={"loss": 0.092},
+                    params={"top_k": 20, "rerank": False},
+                    start_time="2026-04-17T14:00:00",
+                ),
+            ],
+        ),
+    ]
+
+    return {"experiments": synthetic_experiments}
 
 
 # ============ Prometheus 指标端点 ============

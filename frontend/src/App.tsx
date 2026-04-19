@@ -10,6 +10,8 @@ import ArchIstio from './pages/ArchIstio';
 import ArchMonitoring from './pages/ArchMonitoring';
 import ArchLlmops from './pages/ArchLlmops';
 import ArchEvals from './pages/ArchEvals';
+import ArchPrompts from './pages/ArchPrompts';
+import ArchMlflow from './pages/ArchMlflow';
 
 const ArchRoutes: React.FC = () => {
   return (
@@ -22,6 +24,8 @@ const ArchRoutes: React.FC = () => {
       <Route path="monitoring" element={<ArchMonitoring />} />
       <Route path="llmops" element={<ArchLlmops />} />
       <Route path="evals" element={<ArchEvals />} />
+      <Route path="mlflow" element={<ArchMlflow />} />
+      <Route path="prompts" element={<ArchPrompts />} />
       <Route path="*" element={<Navigate to="/arch/compare" replace />} />
     </Routes>
   );
@@ -39,6 +43,8 @@ const NavBar: React.FC = () => {
     { path: '/arch/monitoring', label: '监控告警' },
     { path: '/arch/llmops', label: 'LLMOps' },
     { path: '/arch/evals', label: 'RAG 评估' },
+    { path: '/arch/mlflow', label: 'MLflow 实验' },
+    { path: '/arch/prompts', label: 'Prompt 管理' },
   ];
 
   const isArchActive = location.pathname.startsWith('/arch');
