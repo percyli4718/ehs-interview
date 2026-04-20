@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import axios from 'axios';
 
 // ── API types ──────────────────────────────────────────────────────────────
@@ -35,6 +35,17 @@ const sourceColor: Record<string, string> = {
   text: 'bg-gray-100 text-gray-800',
 };
 
+const blobToBase64 = (blob: Blob): Promise<string> => {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = reader.result as string;
+      resolve(result.split(',')[1]);
+    };
+    reader.readAsDataURL(blob);
+  });
+};
+
 // ── Page ───────────────────────────────────────────────────────────────────
 
 const RAGSearch: React.FC = () => {
@@ -46,10 +57,27 @@ const RAGSearch: React.FC = () => {
   const [results, setResults] = useState<MultimodalResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [lastEnhance, setLastEnhance] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+
+  // ── Cleanup on unmount ─────────────────────────────────────────────────
+
+  useEffect(() => {
+    return () => {
+      imageFiles.forEach(f => { if (f.preview) URL.revokeObjectURL(f.preview); });
+    };
+  }, [imageFiles]);
+
+  useEffect(() => {
+    return () => {
+      if (mediaRecorderRef.current?.state === 'recording') {
+        mediaRecorderRef.current.stop();
+      }
+    };
+  }, []);
 
   // ── File handlers ────────────────────────────────────────────────────
 
@@ -78,9 +106,11 @@ const RAGSearch: React.FC = () => {
   }, []);
 
   const removeImage = useCallback((index: number) => {
-    URL.revokeObjectURL(imageFiles[index].preview);
-    setImageFiles(prev => prev.filter((_, i) => i !== index));
-  }, [imageFiles]);
+    setImageFiles(prev => {
+      URL.revokeObjectURL(prev[index].preview);
+      return prev.filter((_, i) => i !== index);
+    });
+  }, []);
 
   const removeVideo = useCallback((index: number) => {
     setVideoFiles(prev => prev.filter((_, i) => i !== index));
@@ -125,17 +155,6 @@ const RAGSearch: React.FC = () => {
 
   // ── Search ───────────────────────────────────────────────────────────
 
-  const blobToBase64 = (blob: Blob): Promise<string> => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const result = reader.result as string;
-        resolve(result.split(',')[1]);
-      };
-      reader.readAsDataURL(blob);
-    });
-  };
-
   const handleSearch = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim() && imageFiles.length === 0 && videoFiles.length === 0 && !audioBlob) {
@@ -145,6 +164,7 @@ const RAGSearch: React.FC = () => {
     setLoading(true);
     setError('');
     setResults(null);
+    setLastEnhance(enhance);
 
     try {
       let audioBase64: string | undefined;
@@ -389,7 +409,7 @@ const RAGSearch: React.FC = () => {
           <div className="grid grid-cols-3 gap-4">
             <SummaryCard label="检索耗时" value={`${results.latency_ms} ms`} icon="⏱️" />
             <SummaryCard label="结果总数" value={results.total.toString()} icon="📄" />
-            <SummaryCard label="多模态增强" value={enhance ? '已启用' : '未启用'} icon={enhance ? '✅' : '⬜'} />
+            <SummaryCard label="多模态增强" value={lastEnhance ? '已启用' : '未启用'} icon={lastEnhance ? '✅' : '⬜'} />
           </div>
 
           {/* Multimodal summary */}
