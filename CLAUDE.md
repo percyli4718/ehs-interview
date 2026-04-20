@@ -101,3 +101,5 @@
 
 ## Available Skills
 /office-hours, /plan-ceo-review, /plan-eng-review, /plan-design-review, /design-consultation, /design-shotgun, /design-html, /review, /ship, /land-and-deploy, /canary, /benchmark, /browse, /qa, /qa-only, /design-review, /setup-browser-cookies, /setup-deploy, /retro, /investigate, /document-release, /codex, /cso, /autoplan, /pair-agent, /careful, /freeze, /guard, /unfreeze, /gstack-upgrade, /learn
+**回复规则**：使用中文回复，展示任务进展，提示
+**项目规则**：每个项目都是生产级别的项目，包括mvp等；

@@ -7,14 +7,18 @@ import ArchLayout from '../components/ArchLayout';
 interface PromptSummary {
   id: string;
   name: string;
-  version: string;
-  description: string;
-  quality_score: number;
-  is_active: boolean;
+  active_version: string;
+  total_versions: number;
 }
 
-interface PromptDetail extends PromptSummary {
+interface PromptDetail {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
   content: string;
+  quality_score: number;
+  is_active: boolean;
 }
 
 interface PromptVersion {
@@ -131,15 +135,8 @@ const ArchPrompts: React.FC = () => {
   // ─── Derived Data ──────────────────────────────────────────────────
 
   const totalCount = prompts.length;
-  const activeCount = prompts.filter(p => p.is_active).length;
-  const avgQuality = totalCount > 0
-    ? (prompts.reduce((sum, p) => sum + p.quality_score, 0) / totalCount).toFixed(2)
-    : '0.00';
-  // Estimate total versions: sum up version numbers (each prompt's version indicates count)
-  const totalVersions = prompts.reduce((sum, p) => {
-    const v = parseInt(p.version, 10);
-    return sum + (isNaN(v) ? 1 : v);
-  }, 0);
+  const totalVersions = prompts.reduce((sum, p) => sum + p.total_versions, 0);
+  const avgQuality = 'N/A'; // Quality scores come from detail, not list
 
   return (
     <ArchLayout>
@@ -161,9 +158,9 @@ const ArchPrompts: React.FC = () => {
       {/* Summary Cards */}
       <div className="grid grid-cols-4 gap-4 mb-6">
         <SummaryCard label="模板总数" value={totalCount.toString()} icon="📋" />
-        <SummaryCard label="活跃版本" value={activeCount.toString()} icon="✅" />
-        <SummaryCard label="平均质量评分" value={avgQuality} icon="🎯" />
-        <SummaryCard label="版本总数" value={totalVersions.toString()} icon="📑" />
+        <SummaryCard label="总版本数" value={totalVersions.toString()} icon="📑" />
+        <SummaryCard label="活跃模板" value={`${totalCount}`} icon="✅" />
+        <SummaryCard label="平均版本数" value={totalCount > 0 ? (totalVersions / totalCount).toFixed(1) : '0'} icon="🎯" />
       </div>
 
       {/* Prompt List */}
@@ -181,10 +178,8 @@ const ArchPrompts: React.FC = () => {
               <tr className="bg-gray-50 text-gray-600 text-left">
                 <th className="px-4 py-3 font-medium">ID</th>
                 <th className="px-4 py-3 font-medium">名称</th>
-                <th className="px-4 py-3 font-medium">版本</th>
-                <th className="px-4 py-3 font-medium">描述</th>
-                <th className="px-4 py-3 font-medium text-center">质量评分</th>
-                <th className="px-4 py-3 font-medium text-center">状态</th>
+                <th className="px-4 py-3 font-medium">当前版本</th>
+                <th className="px-4 py-3 font-medium">版本数</th>
                 <th className="px-4 py-3 font-medium w-10"></th>
               </tr>
             </thead>
@@ -199,25 +194,8 @@ const ArchPrompts: React.FC = () => {
                 >
                   <td className="px-4 py-2.5 font-mono text-xs text-gray-500">{truncate(p.id, 20)}</td>
                   <td className="px-4 py-2.5 font-medium text-gray-800">{p.name}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs">{p.version}</td>
-                  <td className="px-4 py-2.5 text-gray-500 text-xs max-w-[200px] truncate">{p.description}</td>
-                  <td className="px-4 py-2.5 text-center">
-                    <QualityBadge score={p.quality_score} />
-                  </td>
-                  <td className="px-4 py-2.5 text-center">
-                    <span
-                      className={`px-2 py-0.5 rounded text-xs font-medium ${
-                        p.is_active
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-gray-100 text-gray-500'
-                      }`}
-                    >
-                      {p.is_active ? '活跃' : '非活跃'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-gray-400 text-xs text-center">
-                    {selectedPromptId === p.id ? '▲' : '▼'}
-                  </td>
+                  <td className="px-4 py-2.5 font-mono text-xs">{p.active_version}</td>
+                  <td className="px-4 py-2.5 text-gray-500 text-xs">{p.total_versions} 个版本</td>
                 </tr>
               ))}
             </tbody>
@@ -385,7 +363,8 @@ const SummaryCard: React.FC<{ label: string; value: string; icon: string }> = ({
   </div>
 );
 
-const QualityBadge: React.FC<{ score: number }> = ({ score }) => {
+const QualityBadge: React.FC<{ score: number | null | undefined }> = ({ score }) => {
+  if (score == null) return <span className="text-xs text-gray-400">N/A</span>;
   const color = score >= 0.8 ? 'text-green-600 bg-green-50' : score >= 0.6 ? 'text-yellow-600 bg-yellow-50' : 'text-red-600 bg-red-50';
   return (
     <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${color}`}>

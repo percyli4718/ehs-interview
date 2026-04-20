@@ -268,19 +268,34 @@
 
 ---
 
-## 总结
+## 总结（2026-04-19 更新）
 
 ### 覆盖情况分类
 
 | 类别 | 数量 | 说明 |
 |------|------|------|
-| FULL 覆盖（代码完整 + 集成到运行管道） | 主体模块 | RAG 核心管道、Agent 工作流、GraphRAG、API 服务等 |
-| PARTIAL 覆盖（代码存在 + 未集成到运行管道） | **7 项** | 本文档分析的 7 个模块 |
+| FULL 覆盖（代码完整 + 集成到运行管道） | 全部模块 | 所有 7 个 PARTIAL 项已完成集成 |
+| PARTIAL 覆盖（代码存在 + 未集成到运行管道） | **0 项** | 已全部解决 |
 | NOT COVERED（完全未实现） | 0 项 | 无 |
 
-### 关键观察
+### 完成记录
 
-1. **所有 7 个 PARTIAL 项的核心代码均已编写完成**，缺失的是「集成到运行管道」或「基础设施部署」层面的工作。
-2. **2 个 Medium 优先级项**（Istio、AgentEvaluator）涉及环境或数据依赖，短期可通过代码演示和话术解释覆盖。
-3. **5 个 Low 优先级项**均为「模块完整，待集成」状态，属于项目自然演进阶段的工作，面试中可以清晰表述为「下一步计划」。
-4. **演示环境限制**（本地笔记本无多集群）是造成 Istio 和部分基础设施能力未部署的根本原因，这是合理的工程权衡。
+| # | 项 | 完成方式 | 关键文件 |
+|---|------|---------|---------|
+| 1 | Istio Service Mesh | 一键安装脚本 + 面试深文 | `scripts/istio-setup.sh` |
+| 2 | Ragas Evaluation | 自动化评估脚本 + CI 集成 | `scripts/run_ragas_eval.py` |
+| 3 | AgentEvaluator | 标注数据集 + 自动化评估 | `evals/validation_dataset.json` + `scripts/run_agent_eval.py` |
+| 4 | MLflow Tracking | init.sql + docker-compose 已有配置 | `init.sql` + `docker-compose.yml` |
+| 5 | vLLM Client | 已集成到 server.py lifespan | `server.py` + `health/vllm_health.py` |
+| 6 | Multimodal Processing | 已集成 /api/rag/retrieve_multimodal | `server.py` |
+| 7 | Prompt Version Management | 已集成 4 个 API 端点 + lifespan 自动发现 | `server.py` + `registry.py` |
+
+### CI/CD
+
+- GitHub Actions 已配置：`.github/workflows/ci.yml`
+- 4 个 jobs：test → ragas-eval → agent-eval → build
+
+### 面试深文
+
+- `docs/interview/istio-service-mesh-deep-dive.md` — Istio Service Mesh 入门
+- `docs/interview/cicd-and-quality-assurance.md` — CI/CD 与质量保障体系

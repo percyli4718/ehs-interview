@@ -6,7 +6,49 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
-      '/api': 'http://localhost:8080'
+      // Routes that have /api/ prefix on backend (infra, evals, prompts, scenarios, rag, agent)
+      '/api/infra': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/api/evals': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/api/prompts': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/api/scenarios': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/api/rag': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/api/agent': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/api/multimodal': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      '/api/vllm': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
+      // Routes without /api prefix on backend - strip /api from path
+      '/api/health': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, ''),
+      },
+      '/metrics': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+      },
     }
   }
 });

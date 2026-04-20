@@ -51,6 +51,41 @@ class BGEReranker:
             self._model = CrossEncoder(self.model_name)
         return self._model
 
+    def rerank_sync(
+        self,
+        query: str,
+        documents: List[Document],
+        top_k: int = DEFAULT_TOP_K,
+    ) -> List[Document]:
+        """同步版本的对文档进行重排序（用于 asyncio.to_thread 调用）。"""
+        if not documents:
+            return []
+
+        if top_k <= 0:
+            raise ValueError(f"top_k must be positive, got {top_k}")
+
+        try:
+            model = self._get_model()
+            pairs = [(query, doc.content) for doc in documents]
+            scores = model.predict(pairs)
+            ranked_docs = sorted(
+                zip(documents, scores),
+                key=lambda x: x[1],
+                reverse=True,
+            )
+            return [
+                Document(
+                    id=doc.id,
+                    content=doc.content,
+                    score=float(score),
+                    source=doc.source,
+                )
+                for doc, score in ranked_docs[:top_k]
+            ]
+        except Exception as e:
+            logger.error(f"Rerank failed: {e}")
+            return sorted(documents, key=lambda d: d.score, reverse=True)[:top_k]
+
     async def rerank(
         self,
         query: str,
@@ -70,40 +105,4 @@ class BGEReranker:
         Raises:
             ValueError: 当 top_k <= 0 时抛出
         """
-        if not documents:
-            return []
-
-        if top_k <= 0:
-            raise ValueError(f"top_k must be positive, got {top_k}")
-
-        try:
-            model = self._get_model()
-
-            # 构建查询 - 文档对
-            pairs = [(query, doc.content) for doc in documents]
-
-            # 获取相关性分数
-            scores = model.predict(pairs)
-
-            # 关联文档和分数
-            ranked_docs = sorted(
-                zip(documents, scores),
-                key=lambda x: x[1],
-                reverse=True,
-            )
-
-            # 更新文档分数并返回 top_k
-            return [
-                Document(
-                    id=doc.id,
-                    content=doc.content,
-                    score=float(score),
-                    source=doc.source,
-                )
-                for doc, score in ranked_docs[:top_k]
-            ]
-
-        except Exception as e:
-            logger.error(f"Rerank failed: {e}")
-            # 降级：返回原始文档（按原始分数排序）
-            return sorted(documents, key=lambda d: d.score, reverse=True)[:top_k]
+        return self.rerank_sync(query, documents, top_k)

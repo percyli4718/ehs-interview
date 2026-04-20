@@ -4,7 +4,7 @@ import axios from 'axios';
 // ── API types ──────────────────────────────────────────────────────────────
 
 interface ModelInfo {
-  model_name: string;
+  name: string;
   parameters: string;
   quantization: string;
 }
@@ -18,14 +18,14 @@ interface ModelConfig {
 }
 
 interface Metrics {
-  avg_latency_ms: number;
-  tokens_per_second: number;
-  requests_per_minute: number;
-  queue_length: number;
+  avg_latency_ms: number | null;
+  tokens_per_second: number | null;
+  requests_per_minute: number | null;
+  queue_length: number | null;
 }
 
 interface VllmDetailResponse {
-  status: 'healthy' | 'unhealthy';
+  health: { status: 'healthy' | 'unhealthy' };
   error?: string;
   model?: ModelInfo;
   config?: ModelConfig;
@@ -34,7 +34,8 @@ interface VllmDetailResponse {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-const formatNumber = (n: number): string => {
+const formatNumber = (n: number | null): string => {
+  if (n == null) return 'N/A';
   if (n >= 1000) return n.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
   if (n >= 100) return n.toFixed(1);
   return n.toFixed(2);
@@ -73,7 +74,7 @@ const HealthVllm: React.FC = () => {
     </div>
   );
 
-  const isHealthy = data?.status === 'healthy';
+  const isHealthy = data?.health?.status === 'healthy';
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -104,7 +105,7 @@ const HealthVllm: React.FC = () => {
         <div className="bg-white rounded-xl shadow border border-gray-200 p-6 mb-6">
           <h3 className="text-sm font-medium text-gray-500 mb-4">模型信息</h3>
           <div className="grid grid-cols-3 gap-4">
-            <InfoItem label="模型名称" value={data.model.model_name} />
+            <InfoItem label="模型名称" value={data.model.name} />
             <InfoItem label="参数量" value={data.model.parameters} />
             <InfoItem label="量化方式" value={data.model.quantization} />
           </div>
@@ -153,9 +154,9 @@ const HealthVllm: React.FC = () => {
             />
             <MetricCard
               label="队列长度"
-              value={data.metrics.queue_length.toString()}
+              value={data.metrics.queue_length != null ? data.metrics.queue_length.toString() : 'N/A'}
               icon="📋"
-              color={data.metrics.queue_length > 10 ? 'red' : 'amber'}
+              color={(data.metrics.queue_length ?? 0) > 10 ? 'red' : 'amber'}
             />
           </div>
 

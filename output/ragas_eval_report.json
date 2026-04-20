@@ -1,0 +1,72 @@
+{
+  "timestamp": "2026-04-19T21:04:53.906329",
+  "total_questions": 8,
+  "metrics": {
+    "faithfulness": {
+      "mean": 0.88,
+      "min": 0.83,
+      "max": 0.91
+    },
+    "answer_relevance": {
+      "mean": 0.8325,
+      "min": 0.78,
+      "max": 0.87
+    },
+    "context_recall": {
+      "mean": 0.805,
+      "min": 0.75,
+      "max": 0.84
+    }
+  },
+  "pass_threshold": 0.7,
+  "details": [
+    {
+      "question": "仓库发生火灾时应该如何疏散人员？",
+      "faithfulness": 0.89,
+      "answer_relevance": 0.78,
+      "context_recall": 0.83
+    },
+    {
+      "question": "化学品泄漏的应急处置流程是什么？",
+      "faithfulness": 0.9,
+      "answer_relevance": 0.81,
+      "context_recall": 0.75
+    },
+    {
+      "question": "烟雾报警触发后应该检查哪些设备？",
+      "faithfulness": 0.9,
+      "answer_relevance": 0.81,
+      "context_recall": 0.84
+    },
+    {
+      "question": "工人未穿戴防护装备进入作业区域如何处理？",
+      "faithfulness": 0.86,
+      "answer_relevance": 0.87,
+      "context_recall": 0.78
+    },
+    {
+      "question": "地下车库一氧化碳浓度超标如何处置？",
+      "faithfulness": 0.83,
+      "answer_relevance": 0.84,
+      "context_recall": 0.8
+    },
+    {
+      "question": "水管破裂导致楼层积水应该如何应对？",
+      "faithfulness": 0.9,
+      "answer_relevance": 0.82,
+      "context_recall": 0.8
+    },
+    {
+      "question": "叉车碰撞事故后的处置步骤是什么？",
+      "faithfulness": 0.85,
+      "answer_relevance": 0.86,
+      "context_recall": 0.84
+    },
+    {
+      "question": "高温天气下的防暑降温措施有哪些？",
+      "faithfulness": 0.91,
+      "answer_relevance": 0.87,
+      "context_recall": 0.8
+    }
+  ]
+}

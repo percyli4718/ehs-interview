@@ -1,16 +1,88 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis } from 'recharts';
 import ArchLayout from '../components/ArchLayout';
-import { useMock } from '../mocks/useMock';
-import { traces, experiments, tokenUsage, latencyDistribution, agentEvalScores } from '../mocks/llmops';
+
+// ─── Type Definitions ───────────────────────────────────────────────
+
+interface SpanChild {
+  id: string;
+  name: string;
+  type: string;
+  startTime: number;
+  endTime: number;
+  status: string;
+  metadata?: Record<string, string>;
+}
+
+interface Trace {
+  id: string;
+  name: string;
+  type: string;
+  startTime: number;
+  endTime: number;
+  status: string;
+  children: SpanChild[];
+}
+
+interface Experiment {
+  name: string;
+  status: string;
+  params: Record<string, string>;
+  metrics: { faithfulness: number; context_recall: number; context_precision: number; answer_relevance: number };
+  createdAt: string;
+}
+
+interface TokenUsage {
+  time: string;
+  input: number;
+  output: number;
+}
+
+interface LatencyPoint {
+  range: string;
+  value: number;
+}
+
+interface AgentEvalScores {
+  toolCallAccuracy: number;
+  workflowCompleteness: number;
+  responseRelevance: number;
+  selfReflection: number;
+}
+
+interface LlmopsResponse {
+  traces: Trace[];
+  experiments: Experiment[];
+  tokenUsage: TokenUsage[];
+  latencyDistribution: LatencyPoint[];
+  agentEvalScores: AgentEvalScores;
+}
 
 type TabType = 'traces' | 'experiments' | 'scores' | 'tokens' | 'latency';
+
+// ─── Main Component ─────────────────────────────────────────────────
 
 const ArchLlmops: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('traces');
   const [expandedTrace, setExpandedTrace] = useState<string | null>(null);
-  const { data: traceData } = useMock(traces);
-  const { data: expData } = useMock(experiments);
+  const [data, setData] = useState<LlmopsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const res = await axios.get<LlmopsResponse>('/api/infra/llmops');
+        setData(res.data);
+      } catch (err) {
+        setError(`Failed to load LLMOps data: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
 
   const tabs: { id: TabType; label: string; icon: string }[] = [
     { id: 'traces', label: 'Span 追踪', icon: '🔍' },
@@ -27,168 +99,183 @@ const ArchLlmops: React.FC = () => {
         <p className="text-gray-500 text-sm mt-1">LangFuse 分布式追踪 · MLflow 实验管理 · AgentEvals 评分</p>
       </div>
 
-      <div className="flex gap-2 mb-6">
-        {tabs.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              activeTab === tab.id ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-            }`}
-          >
-            {tab.icon} {tab.label}
-          </button>
-        ))}
-      </div>
+      {error && (
+        <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+          {error}
+          <button onClick={() => setError(null)} className="ml-3 text-red-500 hover:text-red-700">关闭</button>
+        </div>
+      )}
 
-      {activeTab === 'traces' && (
-        <div className="space-y-3">
-          {traceData.map(trace => {
-            const expanded = expandedTrace === trace.id;
-            const typeColor: Record<string, string> = { rag: 'bg-blue-500', chain: 'bg-purple-500', tool: 'bg-gray-500', llm: 'bg-green-500', embedding: 'bg-cyan-500' };
-            return (
-              <div key={trace.id} className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
-                <button
-                  onClick={() => setExpandedTrace(expanded ? null : trace.id)}
-                  className="w-full px-4 py-3 flex items-center gap-3 text-left hover:bg-gray-50"
-                >
-                  <span className={`px-2 py-0.5 rounded text-xs font-medium text-white ${typeColor[trace.type] || 'bg-gray-400'}`}>
-                    {trace.type.toUpperCase()}
-                  </span>
-                  <span className="font-mono text-sm font-medium">{trace.name}</span>
-                  <span className="text-xs text-gray-500">{trace.endTime}ms</span>
-                  <span className={`text-xs px-2 py-0.5 rounded ${trace.status === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                    {trace.status === 'success' ? '✅ 成功' : '❌ 错误'}
-                  </span>
-                  <span className="ml-auto text-gray-400 text-xs">{expanded ? '▲' : '▼'}</span>
-                </button>
-                {expanded && (
-                  <div className="px-4 pb-4 border-t border-gray-100">
-                    <div className="mt-3 space-y-1">
-                      <span className="text-xs font-medium text-gray-500">子 Span ({(trace.children || []).length})</span>
-                      <SpanTree spans={trace.children || []} depth={0} />
-                    </div>
+      {loading ? (
+        <div className="text-center py-20 text-gray-400 text-sm">加载中...</div>
+      ) : data ? (
+        <>
+          <div className="flex gap-2 mb-6">
+            {tabs.map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  activeTab === tab.id ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                {tab.icon} {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {activeTab === 'traces' && (
+            <div className="space-y-3">
+              {data.traces.map(trace => {
+                const expanded = expandedTrace === trace.id;
+                const typeColor: Record<string, string> = { rag: 'bg-blue-500', chain: 'bg-purple-500', tool: 'bg-gray-500', llm: 'bg-green-500', embedding: 'bg-cyan-500' };
+                return (
+                  <div key={trace.id} className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
+                    <button
+                      onClick={() => setExpandedTrace(expanded ? null : trace.id)}
+                      className="w-full px-4 py-3 flex items-center gap-3 text-left hover:bg-gray-50"
+                    >
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium text-white ${typeColor[trace.type] || 'bg-gray-400'}`}>
+                        {trace.type.toUpperCase()}
+                      </span>
+                      <span className="font-mono text-sm font-medium">{trace.name}</span>
+                      <span className="text-xs text-gray-500">{trace.endTime}ms</span>
+                      <span className={`text-xs px-2 py-0.5 rounded ${trace.status === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                        {trace.status === 'success' ? '✅ 成功' : '❌ 错误'}
+                      </span>
+                      <span className="ml-auto text-gray-400 text-xs">{expanded ? '▲' : '▼'}</span>
+                    </button>
+                    {expanded && (
+                      <div className="px-4 pb-4 border-t border-gray-100">
+                        <div className="mt-3 space-y-1">
+                          <span className="text-xs font-medium text-gray-500">子 Span ({(trace.children || []).length})</span>
+                          <SpanTree spans={trace.children || []} depth={0} />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {activeTab === 'experiments' && (
-        <div className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-gray-50 text-gray-600 text-left">
-                <th className="px-4 py-3 font-medium">实验名称</th>
-                <th className="px-4 py-3 font-medium">状态</th>
-                <th className="px-4 py-3 font-medium">Faithfulness</th>
-                <th className="px-4 py-3 font-medium">Recall</th>
-                <th className="px-4 py-3 font-medium">Precision</th>
-                <th className="px-4 py-3 font-medium">Relevance</th>
-                <th className="px-4 py-3 font-medium">创建时间</th>
-              </tr>
-            </thead>
-            <tbody>
-              {expData.map(exp => (
-                <tr key={exp.name} className="border-t hover:bg-gray-50">
-                  <td className="px-4 py-2.5 font-mono text-xs">{exp.name}</td>
-                  <td className="px-4 py-2.5">
-                    <span className={`px-2 py-0.5 rounded text-xs ${exp.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
-                      {exp.status === 'completed' ? '✅ 完成' : '🔄 运行中'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5"><ScoreValue value={exp.metrics.faithfulness} threshold={0.7} /></td>
-                  <td className="px-4 py-2.5"><ScoreValue value={exp.metrics.context_recall} threshold={0.6} /></td>
-                  <td className="px-4 py-2.5"><ScoreValue value={exp.metrics.context_precision} threshold={0.6} /></td>
-                  <td className="px-4 py-2.5"><ScoreValue value={exp.metrics.answer_relevance} threshold={0.7} /></td>
-                  <td className="px-4 py-2.5 text-gray-500 text-xs">{exp.createdAt}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="px-4 py-3 border-t border-gray-100 bg-gray-50">
-            <span className="text-xs text-gray-500">参数对比:</span>
-            <div className="flex gap-4 mt-2 flex-wrap">
-              {expData.map(exp => (
-                <div key={exp.name} className="text-xs bg-white px-3 py-2 rounded-lg border">
-                  <div className="font-medium mb-1">{exp.name}</div>
-                  <div className="text-gray-500">top_k={exp.params.top_k} · threshold={exp.params.threshold} · rerank={exp.params.rerank}</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
-          </div>
-        </div>
-      )}
+          )}
 
-      {activeTab === 'scores' && (
-        <div className="grid grid-cols-2 gap-6">
-          <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
-            <h3 className="text-sm font-medium text-gray-700 mb-3 text-center">Agent 能力雷达图</h3>
-            <ResponsiveContainer width="100%" height={280}>
-              <RadarChart data={[
-                { metric: 'Tool Call', value: agentEvalScores.toolCallAccuracy },
-                { metric: 'Completeness', value: agentEvalScores.workflowCompleteness },
-                { metric: 'Relevance', value: agentEvalScores.responseRelevance },
-                { metric: 'Self Reflection', value: agentEvalScores.selfReflection },
-              ]}>
-                <PolarGrid />
-                <PolarAngleAxis dataKey="metric" tick={{ fontSize: 11 }} />
-                <PolarRadiusAxis domain={[0, 1]} tick={{ fontSize: 10 }} />
-                <Radar name="Score" dataKey="value" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.3} />
-              </RadarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="space-y-4">
-            <ScoreCard label="Tool Call Accuracy" value={agentEvalScores.toolCallAccuracy} threshold={0.8} />
-            <ScoreCard label="Workflow Completeness" value={agentEvalScores.workflowCompleteness} threshold={0.9} />
-            <ScoreCard label="Response Relevance" value={agentEvalScores.responseRelevance} threshold={0.7} />
-            <ScoreCard label="Self Reflection" value={agentEvalScores.selfReflection} threshold={0.7} />
-          </div>
-        </div>
-      )}
+          {activeTab === 'experiments' && (
+            <div className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-gray-50 text-gray-600 text-left">
+                    <th className="px-4 py-3 font-medium">实验名称</th>
+                    <th className="px-4 py-3 font-medium">状态</th>
+                    <th className="px-4 py-3 font-medium">Faithfulness</th>
+                    <th className="px-4 py-3 font-medium">Recall</th>
+                    <th className="px-4 py-3 font-medium">Precision</th>
+                    <th className="px-4 py-3 font-medium">Relevance</th>
+                    <th className="px-4 py-3 font-medium">创建时间</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.experiments.map(exp => (
+                    <tr key={exp.name} className="border-t hover:bg-gray-50">
+                      <td className="px-4 py-2.5 font-mono text-xs">{exp.name}</td>
+                      <td className="px-4 py-2.5">
+                        <span className={`px-2 py-0.5 rounded text-xs ${exp.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
+                          {exp.status === 'completed' ? '✅ 完成' : '🔄 运行中'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5"><ScoreValue value={exp.metrics.faithfulness} threshold={0.7} /></td>
+                      <td className="px-4 py-2.5"><ScoreValue value={exp.metrics.context_recall} threshold={0.6} /></td>
+                      <td className="px-4 py-2.5"><ScoreValue value={exp.metrics.context_precision} threshold={0.6} /></td>
+                      <td className="px-4 py-2.5"><ScoreValue value={exp.metrics.answer_relevance} threshold={0.7} /></td>
+                      <td className="px-4 py-2.5 text-gray-500 text-xs">{exp.createdAt}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="px-4 py-3 border-t border-gray-100 bg-gray-50">
+                <span className="text-xs text-gray-500">参数对比:</span>
+                <div className="flex gap-4 mt-2 flex-wrap">
+                  {data.experiments.map(exp => (
+                    <div key={exp.name} className="text-xs bg-white px-3 py-2 rounded-lg border">
+                      <div className="font-medium mb-1">{exp.name}</div>
+                      <div className="text-gray-500">top_k={exp.params.top_k} · threshold={exp.params.threshold} · rerank={exp.params.rerank}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
-      {activeTab === 'tokens' && (
-        <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-700 mb-4">Token 用量趋势</h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <AreaChart data={tokenUsage}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="time" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Area type="monotone" dataKey="input" stroke="#3b82f6" fill="#3b82f620" name="Input Tokens" />
-              <Area type="monotone" dataKey="output" stroke="#22c55e" fill="#22c55e20" name="Output Tokens" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      )}
+          {activeTab === 'scores' && (
+            <div className="grid grid-cols-2 gap-6">
+              <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+                <h3 className="text-sm font-medium text-gray-700 mb-3 text-center">Agent 能力雷达图</h3>
+                <ResponsiveContainer width="100%" height={280}>
+                  <RadarChart data={[
+                    { metric: 'Tool Call', value: data.agentEvalScores.toolCallAccuracy },
+                    { metric: 'Completeness', value: data.agentEvalScores.workflowCompleteness },
+                    { metric: 'Relevance', value: data.agentEvalScores.responseRelevance },
+                    { metric: 'Self Reflection', value: data.agentEvalScores.selfReflection },
+                  ]}>
+                    <PolarGrid />
+                    <PolarAngleAxis dataKey="metric" tick={{ fontSize: 11 }} />
+                    <PolarRadiusAxis domain={[0, 1]} tick={{ fontSize: 10 }} />
+                    <Radar name="Score" dataKey="value" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.3} />
+                  </RadarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="space-y-4">
+                <ScoreCard label="Tool Call Accuracy" value={data.agentEvalScores.toolCallAccuracy} threshold={0.8} />
+                <ScoreCard label="Workflow Completeness" value={data.agentEvalScores.workflowCompleteness} threshold={0.9} />
+                <ScoreCard label="Response Relevance" value={data.agentEvalScores.responseRelevance} threshold={0.7} />
+                <ScoreCard label="Self Reflection" value={data.agentEvalScores.selfReflection} threshold={0.7} />
+              </div>
+            </div>
+          )}
 
-      {activeTab === 'latency' && (
-        <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-700 mb-4">延迟分布 (P50 - P99)</h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={latencyDistribution}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="range" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(v: unknown) => `${typeof v === 'number' ? v : 0}ms`} />
-              <Bar dataKey="value" fill="#f59e0b" name="延迟 (ms)" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-          <div className="mt-4 flex gap-4 text-xs text-gray-500">
-            <span>P50: {latencyDistribution[0].value}ms</span>
-            <span>P95: {latencyDistribution[3].value}ms</span>
-            <span>P99: {latencyDistribution[4].value}ms</span>
-          </div>
-        </div>
-      )}
+          {activeTab === 'tokens' && (
+            <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+              <h3 className="text-sm font-medium text-gray-700 mb-4">Token 用量趋势</h3>
+              <ResponsiveContainer width="100%" height={300}>
+                <AreaChart data={data.tokenUsage}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                  <XAxis dataKey="time" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Area type="monotone" dataKey="input" stroke="#3b82f6" fill="#3b82f620" name="Input Tokens" />
+                  <Area type="monotone" dataKey="output" stroke="#22c55e" fill="#22c55e20" name="Output Tokens" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+
+          {activeTab === 'latency' && (
+            <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+              <h3 className="text-sm font-medium text-gray-700 mb-4">延迟分布 (P50 - P99)</h3>
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={data.latencyDistribution}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                  <XAxis dataKey="range" tick={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(v: unknown) => `${typeof v === 'number' ? v : 0}ms`} />
+                  <Bar dataKey="value" fill="#f59e0b" name="延迟 (ms)" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+              <div className="mt-4 flex gap-4 text-xs text-gray-500">
+                <span>P50: {data.latencyDistribution[0].value}ms</span>
+                <span>P95: {data.latencyDistribution[3].value}ms</span>
+                <span>P99: {data.latencyDistribution[4].value}ms</span>
+              </div>
+            </div>
+          )}
+        </>
+      ) : null}
     </ArchLayout>
   );
 };
 
-const SpanTree: React.FC<{ spans: { id: string; name: string; type: string; startTime: number; endTime: number; status: string; metadata?: Record<string, string> }[]; depth: number }> = ({ spans, depth }) => {
+// ─── Sub-Components ─────────────────────────────────────────────────
+
+const SpanTree: React.FC<{ spans: SpanChild[]; depth: number }> = ({ spans, depth }) => {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const typeColor: Record<string, string> = { rag: 'bg-blue-400', chain: 'bg-purple-400', tool: 'bg-gray-400', llm: 'bg-green-400', embedding: 'bg-cyan-400' };
 

@@ -2,6 +2,7 @@
 """Milvus 向量检索器模块 - 集成 BGE-large-zh-v1.5 嵌入模型。"""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Optional
@@ -97,24 +98,25 @@ class MilvusRetriever(BaseRetriever):
         start_time = time.time()
 
         try:
-            # 生成查询向量
+            # 生成查询向量（模型推理，CPU 密集但非 IO 阻塞）
             model = self._get_model()
             query_embedding = model.encode(query, normalize_embeddings=True)
 
-            # 执行 ANN 搜索
-            client = self._get_client()
-            results = client.search(
+            # MilvusClient 是同步的，用 to_thread 避免阻塞事件循环
+            client = await asyncio.to_thread(self._get_client)
+            results = await asyncio.to_thread(
+                client.search,
                 collection_name=self.collection,
                 data=[query_embedding],
                 limit=validated_top_k,
-                output_fields=["content"],
-                timeout=SEARCH_TIMEOUT,
+                output_fields=["doc_id", "content"],
+                timeout=10,
             )
 
             # 转换为 Document 对象
             documents = [
                 Document(
-                    id=str(r.get("id", "")),
+                    id=r.get("doc_id", str(r.get("id", ""))),
                     content=r.get("entity", {}).get("content", ""),
                     score=r.get("score", 0.0),
                     source="milvus",
@@ -127,7 +129,7 @@ class MilvusRetriever(BaseRetriever):
 
         except Exception as e:
             logger.error(f"Milvus search failed: {e}")
-            return []
+            raise
 
     def close(self) -> None:
         """关闭连接。"""

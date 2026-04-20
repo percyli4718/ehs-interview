@@ -1,0 +1,79 @@
+{
+  "timestamp": "2026-04-19T21:08:24.104095",
+  "total_scenarios": 8,
+  "metrics": {
+    "overall_score": {
+      "mean": 1.0,
+      "min": 1.0,
+      "max": 1.0,
+      "pass_rate": 1.0
+    }
+  },
+  "pass_threshold": 0.7,
+  "details": [
+    {
+      "scenario_id": "fire-level-1",
+      "description": "一级火灾报警，仓库 A 区温度传感器超标",
+      "tool_call_score": 1.0,
+      "workflow_score": 1.0,
+      "response_relevance_score": 1.0,
+      "overall_score": 1.0
+    },
+    {
+      "scenario_id": "fire-level-2",
+      "description": "二级火灾，办公楼走廊烟雾浓度中等",
+      "tool_call_score": 1.0,
+      "workflow_score": 1.0,
+      "response_relevance_score": 1.0,
+      "overall_score": 1.0
+    },
+    {
+      "scenario_id": "chemical-spill-level-2",
+      "description": "二级化学品泄漏，仓库 B 区化学品桶破裂",
+      "tool_call_score": 1.0,
+      "workflow_score": 1.0,
+      "response_relevance_score": 1.0,
+      "overall_score": 1.0
+    },
+    {
+      "scenario_id": "smoke-alarm-level-1",
+      "description": "一级烟雾报警，地下车库烟雾传感器触发",
+      "tool_call_score": 1.0,
+      "workflow_score": 1.0,
+      "response_relevance_score": 1.0,
+      "overall_score": 1.0
+    },
+    {
+      "scenario_id": "water-leak-level-3",
+      "description": "三级水管破裂，办公楼层地面出现积水",
+      "tool_call_score": 1.0,
+      "workflow_score": 1.0,
+      "response_relevance_score": 1.0,
+      "overall_score": 1.0
+    },
+    {
+      "scenario_id": "ppe-violation",
+      "description": "工人未穿戴 PPE 进入作业区域",
+      "tool_call_score": 1.0,
+      "workflow_score": 1.0,
+      "response_relevance_score": 1.0,
+      "overall_score": 1.0
+    },
+    {
+      "scenario_id": "gas-leak-level-1",
+      "description": "一级气体泄漏，化学品仓库 CO 浓度超标",
+      "tool_call_score": 1.0,
+      "workflow_score": 1.0,
+      "response_relevance_score": 1.0,
+      "overall_score": 1.0
+    },
+    {
+      "scenario_id": "vehicle-accident",
+      "description": "叉车碰撞事故，仓库通道被阻塞",
+      "tool_call_score": 1.0,
+      "workflow_score": 1.0,
+      "response_relevance_score": 1.0,
+      "overall_score": 1.0
+    }
+  ]
+}

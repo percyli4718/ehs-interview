@@ -1,0 +1,23 @@
+{
+    "timestamp": "2026-04-19T10:00:00Z",
+    "total_questions": 10,
+    "metrics": {
+        "faithfulness": {"mean": 0.85, "min": 0.70, "max": 0.95},
+        "context_recall": {"mean": 0.78, "min": 0.60, "max": 0.90},
+        "context_precision": {"mean": 0.72, "min": 0.55, "max": 0.88},
+        "answer_relevance": {"mean": 0.82, "min": 0.68, "max": 0.93}
+    },
+    "pass_threshold": 0.7,
+    "details": [
+        {"question": "消防安全检查频率是多久一次？", "faithfulness": 0.95, "answer_relevance": 0.93, "context_recall": 0.90, "context_precision": 0.88},
+        {"question": "EHS 事故报告需要包含哪些内容？", "faithfulness": 0.92, "answer_relevance": 0.89, "context_recall": 0.85, "context_precision": 0.82},
+        {"question": "如何评估供应商的 EHS 合规性？", "faithfulness": 0.88, "answer_relevance": 0.87, "context_recall": 0.80, "context_precision": 0.78},
+        {"question": "新员工入职需要哪些安全培训？", "faithfulness": 0.91, "answer_relevance": 0.85, "context_recall": 0.82, "context_precision": 0.76},
+        {"question": "危险化学品的存储要求是什么？", "faithfulness": 0.87, "answer_relevance": 0.88, "context_recall": 0.78, "context_precision": 0.72},
+        {"question": "应急预案多久需要更新一次？", "faithfulness": 0.85, "answer_relevance": 0.82, "context_recall": 0.75, "context_precision": 0.70},
+        {"question": "特种设备年检需要准备哪些材料？", "faithfulness": 0.82, "answer_relevance": 0.80, "context_recall": 0.72, "context_precision": 0.68},
+        {"question": "如何建立 EHS 绩效考核体系？", "faithfulness": 0.80, "answer_relevance": 0.78, "context_recall": 0.70, "context_precision": 0.65},
+        {"question": "工作场所职业健康检查的标准是什么？", "faithfulness": 0.75, "answer_relevance": 0.75, "context_recall": 0.65, "context_precision": 0.60},
+        {"question": "环保设施运维需要哪些日常记录？", "faithfulness": 0.70, "answer_relevance": 0.68, "context_recall": 0.60, "context_precision": 0.55}
+    ]
+}
