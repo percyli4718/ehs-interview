@@ -13,7 +13,6 @@ import ArchEvals from './pages/ArchEvals';
 import ArchPrompts from './pages/ArchPrompts';
 import ArchMlflow from './pages/ArchMlflow';
 import HealthVllm from './pages/HealthVllm';
-import Multimodal from './pages/Multimodal';
 
 const ArchRoutes: React.FC = () => {
   return (
@@ -61,8 +60,6 @@ const NavBar: React.FC = () => {
           <Link to="/health" className={`hover:underline ${location.pathname === '/health' ? 'font-bold underline' : ''}`}>健康检查</Link>
           <Link to="/vllm" className={`hover:underline ${location.pathname === '/vllm' ? 'font-bold underline' : ''}`}>vLLM</Link>
 
-          <Link to="/multimodal" className={`hover:underline ${location.pathname === '/multimodal' ? 'font-bold underline' : ''}`}>多模态</Link>
-
           {/* Architecture Dropdown */}
           <div className="relative">
             <button
@@ -109,7 +106,6 @@ const App: React.FC = () => {
             <Route path="/demo" element={<ScenarioDemo />} />
             <Route path="/health" element={<Health />} />
             <Route path="/vllm" element={<HealthVllm />} />
-            <Route path="/multimodal" element={<Multimodal />} />
             <Route path="/arch/*" element={<ArchRoutes />} />
           </Routes>
         </main>
