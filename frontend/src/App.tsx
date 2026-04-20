@@ -106,6 +106,7 @@ const App: React.FC = () => {
             <Route path="/demo" element={<ScenarioDemo />} />
             <Route path="/health" element={<Health />} />
             <Route path="/vllm" element={<HealthVllm />} />
+            <Route path="/multimodal" element={<Navigate to="/" replace />} />
             <Route path="/arch/*" element={<ArchRoutes />} />
           </Routes>
         </main>
