@@ -14,6 +14,8 @@ import logging
 import os
 import asyncio
 import subprocess
+import tempfile
+import base64
 
 # YAML parser — try PyYAML, fall back to manual parsing
 try:
@@ -396,8 +398,8 @@ async def rag_retrieve(request: RetrieveRequest):
 class MultimodalRetrieveRequest(BaseModel):
     """多模态检索请求"""
     query: str
-    image_paths: List[str] = []
-    video_paths: List[str] = []
+    image_base64s: List[str] = []
+    video_base64s: List[str] = []
     audio_base64: Optional[str] = None
     top_k: int = 10
     enhance_with_multimodal: bool = True
@@ -438,8 +440,8 @@ async def rag_retrieve_multimodal(request: MultimodalRetrieveRequest):
             name="rag_retrieve_multimodal",
             input={
                 "query": request.query,
-                "image_paths": request.image_paths,
-                "video_paths": request.video_paths,
+                "num_images": len(request.image_base64s),
+                "num_videos": len(request.video_base64s),
                 "has_audio": request.audio_base64 is not None,
             },
         )
@@ -448,34 +450,48 @@ async def rag_retrieve_multimodal(request: MultimodalRetrieveRequest):
         start_time = datetime.now()
         multimodal_summary = None
         all_contexts = []
+        temp_files: list[str] = []
 
-        # 1. 处理图像
-        for img_path in request.image_paths:
-            ctx = await processor._image_captioner.caption(img_path)
+        # 1. 处理图像：base64 → temp file → caption
+        for idx, img_b64 in enumerate(request.image_base64s):
+            import base64 as b64mod
+            # Strip data URI prefix if present
+            if img_b64.startswith("data:"):
+                img_b64 = img_b64.split(",", 1)[1]
+            img_data = b64mod.b64decode(img_b64)
+            with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False, prefix="img_") as tmp:
+                tmp.write(img_data)
+                temp_files.append(tmp.name)
+            ctx = await processor._image_captioner.caption(tmp.name)
             all_contexts.append(ctx)
 
-        # 2. 处理视频
-        for vid_path in request.video_paths:
-            ctx = await processor._video_captioner.caption(vid_path)
+        # 2. 处理视频：base64 → temp file → caption
+        for idx, vid_b64 in enumerate(request.video_base64s):
+            import base64 as b64mod
+            if vid_b64.startswith("data:"):
+                vid_b64 = vid_b64.split(",", 1)[1]
+            vid_data = b64mod.b64decode(vid_b64)
+            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False, prefix="vid_") as tmp:
+                tmp.write(vid_data)
+                temp_files.append(tmp.name)
+            ctx = await processor._video_captioner.caption(tmp.name)
             all_contexts.append(ctx)
 
         # 3. 处理语音
         if request.audio_base64:
             from ai_service.multimodal.audio_transcriber import AudioTranscriber
-            import base64
-            import tempfile
+            import base64 as b64mod
 
             transcriber = AudioTranscriber(use_mock=True)
-            audio_data = base64.b64decode(request.audio_base64)
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+            audio_b64 = request.audio_base64
+            if audio_b64.startswith("data:"):
+                audio_b64 = audio_b64.split(",", 1)[1]
+            audio_data = b64mod.b64decode(audio_b64)
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False, prefix="aud_") as tmp:
                 tmp.write(audio_data)
-                tmp_path = tmp.name
-            ctx = await transcriber.transcribe(tmp_path)
+                temp_files.append(tmp.name)
+            ctx = await transcriber.transcribe(tmp.name)
             all_contexts.append(ctx)
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
 
         # 4. 合并多模态上下文
         if all_contexts:
@@ -546,6 +562,12 @@ async def rag_retrieve_multimodal(request: MultimodalRetrieveRequest):
         if trace is not None:
             trace.update(output={"error": str(e)}, metadata={"status": "error"})
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        for f in temp_files:
+            try:
+                os.unlink(f)
+            except OSError:
+                pass
 
 
 # ============ Prompt 管理 API ============

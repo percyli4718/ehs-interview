@@ -167,6 +167,18 @@ const RAGSearch: React.FC = () => {
     setLastEnhance(enhance);
 
     try {
+      // Convert images to base64
+      const imageBase64s: string[] = [];
+      for (const f of imageFiles) {
+        imageBase64s.push(await blobToBase64(f.file));
+      }
+
+      // Convert videos to base64
+      const videoBase64s: string[] = [];
+      for (const f of videoFiles) {
+        videoBase64s.push(await blobToBase64(f.file));
+      }
+
       let audioBase64: string | undefined;
       if (audioBlob) {
         audioBase64 = await blobToBase64(audioBlob);
@@ -174,8 +186,8 @@ const RAGSearch: React.FC = () => {
 
       const response = await axios.post('/api/rag/retrieve_multimodal', {
         query: query.trim(),
-        image_paths: imageFiles.map(f => f.path),
-        video_paths: videoFiles.map(f => f.path),
+        image_base64s: imageBase64s,
+        video_base64s: videoBase64s,
         audio_base64: audioBase64,
         top_k: topK,
         enhance_with_multimodal: enhance,
