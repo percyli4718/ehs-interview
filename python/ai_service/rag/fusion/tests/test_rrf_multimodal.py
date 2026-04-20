@@ -29,9 +29,12 @@ class TestRRFMultimodalWeights:
             multimodal_boost=2.0,
         )
 
-        assert len(result) == 4
-        # doc1 appears in both es (rank 1) and neo4j (rank 1 × 2.0)
+        # 5 fused IDs: es:doc1, es:doc2, neo4j:doc1, neo4j:doc3, milvus:doc4
+        # (same doc_id with different sources = different fused IDs)
+        assert len(result) == 5
+        # neo4j:doc1 ranks first (RRF rank 1 × 2.0 boost > es:doc1 rank 1)
         assert result[0].id == "doc1"
+        assert result[0].source == "neo4j"
 
     def test_empty_sources(self):
         """Without neo4j source, behaves like standard RRF."""

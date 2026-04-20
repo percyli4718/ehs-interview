@@ -22,11 +22,11 @@ class TestMultimodalFlow:
         )
         enhanced = MultimodalEnhancer.enhance("Warehouse B incident", ctx)
 
-        assert "fire" in enhanced.neo4j_hazards
-        assert "smoke" in enhanced.neo4j_hazards
-        assert "fire" in enhanced.es_hazard_terms
-        assert "fire extinguisher" in enhanced.es_object_terms
-        assert "Fire emergency detected" in enhanced.milvus_enhanced_query
+        assert "火灾" in enhanced.neo4j_hazards_zh
+        assert "烟雾" in enhanced.neo4j_hazards_zh
+        assert "火灾" in enhanced.es_hazard_terms_zh
+        assert "灭火器" in enhanced.es_object_terms_zh
+        assert "火灾" in enhanced.milvus_enhanced_query
 
     @pytest.mark.asyncio
     async def test_audio_transcription_scenario(self):
@@ -36,8 +36,8 @@ class TestMultimodalFlow:
         assert ctx.source_type == "audio"
         assert ctx.hazards != []
         enhanced = MultimodalEnhancer.enhance("Emergency", ctx)
-        assert len(enhanced.neo4j_hazards) > 0
-        assert "fire" in enhanced.neo4j_hazards
+        assert len(enhanced.neo4j_hazards_zh) > 0
+        assert "火灾" in enhanced.neo4j_hazards_zh
 
     def test_combined_multimodal_context(self):
         """图像 + 语音合并场景"""
@@ -68,8 +68,8 @@ class TestMultimodalFlow:
         )
 
         enhanced = MultimodalEnhancer.enhance("Incident report", combined)
-        assert "smoke" in enhanced.neo4j_hazards
-        assert "fire" in enhanced.neo4j_hazards
-        assert "smoke" in enhanced.es_object_terms
-        assert "building" in enhanced.es_object_terms
-        assert "fire alarm" in enhanced.es_object_terms
+        assert "烟雾" in enhanced.neo4j_hazards_zh
+        assert "火灾" in enhanced.neo4j_hazards_zh
+        assert "烟雾" in enhanced.es_object_terms_zh
+        assert "建筑" in enhanced.es_object_terms_zh  # building → 建筑
+        assert "fire alarm" in enhanced.es_object_terms_zh
