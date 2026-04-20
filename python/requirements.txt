@@ -4,6 +4,7 @@
 # Core
 elasticsearch==8.11.0
 aiohttp==3.13.5
+python-dotenv>=1.0.0
 
 # Vector Database
 pymilvus==2.6.12

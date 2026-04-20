@@ -35,37 +35,37 @@ _MOCK_SCENARIOS = {
         "objects": ["fire extinguisher", "smoke", "fire", "building", "emergency exit"],
         "actions": ["evacuating", "alarm sounding"],
         "hazards": ["smoke", "fire", "structural damage"],
-        "summary": "Fire emergency detected. Visible smoke and flames, fire extinguisher present but not yet deployed. People evacuating the building.",
+        "summary": "检测到火灾紧急情况。可见烟雾和火焰，灭火器在场但尚未部署，人员正在疏散。",
     },
     "smoke": {
         "objects": ["smoke", "ventilation system", "ceiling", "sprinkler"],
         "actions": ["spreading", "ventilating"],
         "hazards": ["smoke inhalation", "reduced visibility"],
-        "summary": "Smoke detected in enclosed space. Ventilation system active. Sprinkler system visible on ceiling.",
+        "summary": "检测到密闭空间内有烟雾。通风系统已启动，天花板可见喷淋装置。",
     },
     "water": {
         "objects": ["water", "pipe", "floor", "valve"],
         "actions": ["leaking", "flooding"],
         "hazards": ["water leakage", "slip hazard", "electrical hazard"],
-        "summary": "Water leakage detected from pipe. Floor flooding creates slip hazard. Potential electrical hazard nearby.",
+        "summary": "检测到管道漏水。地面积水造成滑倒风险，附近可能存在电气隐患。",
     },
     "person": {
         "objects": ["person", "hard hat", "safety vest", "machinery"],
         "actions": ["working", "inspecting"],
         "hazards": [],
-        "summary": "Worker detected wearing proper PPE (hard hat and safety vest). Operating near machinery area.",
+        "summary": "检测到工作人员，佩戴了正确的个人防护装备（安全帽和安全背心）。正在机械设备附近作业。",
     },
     "vehicle": {
         "objects": ["forklift", "pallet", "warehouse rack", "safety barrier"],
         "actions": ["transporting", "parked"],
         "hazards": ["blocked aisle"],
-        "summary": "Forklift detected in warehouse area. Pallets being transported. Safety barrier visible, but aisle partially blocked.",
+        "summary": "检测到仓库区域内有叉车作业。正在搬运托盘，安全护栏可见但通道部分被阻塞。",
     },
     "chemical": {
         "objects": ["chemical drum", "warning sign", "spill kit", "containment area"],
         "actions": ["stored"],
         "hazards": ["chemical spill risk", "improper storage"],
-        "summary": "Chemical storage area detected. Warning signs visible. Spill kit present. Potential improper storage risk identified.",
+        "summary": "检测到化学品存储区域。可见警告标识和泄漏应急处理包，可能存在存储不规范风险。",
     },
 }
 
@@ -74,7 +74,7 @@ _DEFAULT_SCENARIO = {
     "objects": ["security camera", "building", "lighting"],
     "actions": ["monitoring"],
     "hazards": [],
-    "summary": "Standard surveillance camera feed. No immediate hazards detected.",
+    "summary": "标准监控摄像头画面。未检测到立即危险。",
 }
 
 
@@ -147,8 +147,9 @@ class ImageCaptioner:
                 "content": (
                     "You are an EHS (Environment, Health, Safety) scene analysis assistant. "
                     "Analyze the image and return a JSON response with the following fields: "
-                    '"objects" (list of detected objects), "actions" (list of detected actions), '
-                    '"hazards" (list of detected hazards), "summary" (one-sentence human-readable summary).'
+                    '"objects" (list of detected objects, in English), "actions" (list of detected actions, in English), '
+                    '"hazards" (list of detected hazards, in English), "summary" (one-sentence human-readable summary, '
+                    "MUST be in Chinese/中文)."
                 ),
             },
             {
@@ -205,6 +206,7 @@ class ImageCaptioner:
     async def _vlm_caption(self, image_path: str) -> MultimodalContext:
         """VLM API 模式：调用视觉语言模型提取描述"""
         import json
+        import re
 
         messages = self._build_vlm_prompt(image_path)
 
@@ -216,6 +218,11 @@ class ImageCaptioner:
         )
 
         content = response.choices[0].message.content.strip()
+
+        # Strip markdown code block wrappers: ```json ... ``` or ``` ... ```
+        content = re.sub(r'^```(?:json)?\s*', '', content)
+        content = re.sub(r'\s*```$', '', content)
+        content = content.strip()
 
         # 尝试解析 JSON 响应
         try:

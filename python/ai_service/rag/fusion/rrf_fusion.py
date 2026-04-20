@@ -68,16 +68,30 @@ class RRFusion:
         scores: Dict[str, float] = defaultdict(float)
         doc_map: Dict[str, Document] = {}
 
-        # 计算每个文档的 RRF 得分
-        for result_list in non_empty_lists:
+        # Calculate RRF scores for each document
+        for list_idx, result_list in enumerate(non_empty_lists):
             for rank, doc in enumerate(result_list, 1):
-                scores[doc.id] += 1.0 / (self.k + rank)
-                doc_map[doc.id] = doc
+                # Add source prefix to avoid ID collision between retrievers
+                source = doc.source if doc.source else f"source_{list_idx}"
+                fused_id = f"{source}:{doc.id}"
+                scores[fused_id] += 1.0 / (self.k + rank)
+                doc_map[fused_id] = Document(
+                    id=doc.id, content=doc.content, score=0.0, source=source
+                )
 
         # 按得分降序排序
         sorted_doc_ids: List[tuple[str, float]] = sorted(
             scores.items(), key=lambda x: x[1], reverse=True
         )
+
+        # 恢复 RRF 分数到文档对象
+        for fused_id, rrf_score in sorted_doc_ids:
+            doc_map[fused_id] = Document(
+                id=doc_map[fused_id].id,
+                content=doc_map[fused_id].content,
+                score=round(rrf_score, 4),
+                source=doc_map[fused_id].source,
+            )
 
         return [doc_map[doc_id] for doc_id, _ in sorted_doc_ids]
 
@@ -117,8 +131,22 @@ class RRFusion:
                 rrf_score = 1.0 / (self.k + rank)
                 if source == "neo4j":
                     rrf_score *= multimodal_boost
-                scores[doc.id] += rrf_score
-                doc_map[doc.id] = doc
+                # Add source prefix to avoid ID collision between retrievers
+                fused_id = f"{source}:{doc.id}"
+                scores[fused_id] += rrf_score
+                # Keep original doc but ensure source is correct
+                doc_copy = Document(id=doc.id, content=doc.content, score=0.0, source=source)
+                doc_map[fused_id] = doc_copy
 
         sorted_doc_ids = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+
+        # Restore RRF scores to documents
+        for fused_id, rrf_score in sorted_doc_ids:
+            doc_map[fused_id] = Document(
+                id=doc_map[fused_id].id,
+                content=doc_map[fused_id].content,
+                score=round(rrf_score, 4),
+                source=doc_map[fused_id].source,
+            )
+
         return [doc_map[doc_id] for doc_id, _ in sorted_doc_ids]

@@ -8,6 +8,16 @@
 import os
 from dataclasses import dataclass, field
 from typing import Optional
+from pathlib import Path
+
+# 加载 .env 文件（确保在模块导入时环境变量已就绪）
+_env_path = Path(__file__).parent.parent / ".env"
+if _env_path.exists():
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(_env_path)
+    except ImportError:
+        pass
 
 
 @dataclass

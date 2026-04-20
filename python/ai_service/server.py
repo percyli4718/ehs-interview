@@ -2,6 +2,11 @@
 FastAPI 服务器入口
 提供 AI 服务 HTTP API
 """
+import os
+# Load environment variables from .env file
+from dotenv import load_dotenv
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
@@ -11,7 +16,6 @@ from datetime import datetime
 from pathlib import Path
 import json
 import logging
-import os
 import asyncio
 import subprocess
 import tempfile
@@ -527,20 +531,44 @@ async def rag_retrieve_multimodal(request: MultimodalRetrieveRequest):
 
         latency_ms = (datetime.now() - start_time).total_seconds() * 1000
 
+        # 归一化分数到 0-100 范围（min-max 归一化）
+        normalized_documents = documents
+        if documents:
+            scores = [doc.score for doc in documents]
+            max_score = max(scores)
+            min_score = min(scores)
+            score_range = max_score - min_score
+            if score_range > 0:
+                normalized_documents = [
+                    MultimodalDocument(
+                        id=doc.id,
+                        content=doc.content,
+                        score=round((doc.score - min_score) / score_range * 100, 1),
+                        source=doc.source,
+                        multimodal_context=None,
+                    )
+                    for doc in documents
+                ]
+            else:
+                # 所有分数相同，全部设为 50
+                normalized_documents = [
+                    MultimodalDocument(
+                        id=doc.id,
+                        content=doc.content,
+                        score=50.0,
+                        source=doc.source,
+                        multimodal_context=None,
+                    )
+                    for doc in documents
+                ]
+        else:
+            normalized_documents = []
+
         result = {
-            "documents": [
-                MultimodalDocument(
-                    id=doc.id,
-                    content=doc.content,
-                    score=doc.score,
-                    source=doc.source,
-                    multimodal_context=None,
-                )
-                for doc in documents
-            ],
+            "documents": normalized_documents,
             "multimodal_summary": multimodal_summary,
             "latency_ms": latency_ms,
-            "total": len(documents),
+            "total": len(normalized_documents),
         }
 
         if trace is not None:

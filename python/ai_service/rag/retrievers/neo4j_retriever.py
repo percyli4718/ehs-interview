@@ -54,9 +54,13 @@ class Neo4jRetriever(BaseRetriever):
 UNWIND $hazards AS hazard_name
 MATCH (h:Hazard)
 WHERE toLower(h.name) = toLower(hazard_name)
-OPTIONAL MATCH (h)-[*1..$depth]-(n)
-WITH DISTINCT n, hazard_name
-WHERE n IS NOT NULL AND n <> h
+CALL {
+    WITH h
+    OPTIONAL MATCH (h)-[r:MITIGATES|DETECTS|PROTECTS_AGAINST|HAS_RISK|EVACUATES_TO|LEADS_TO|RESPONDS_TO|MANAGES*1..3]-(n)
+    RETURN collect(DISTINCT n) AS related_nodes
+}
+WITH h, related_nodes
+UNWIND related_nodes AS n
 RETURN DISTINCT
     COALESCE(n.id, n.name) AS id,
     COALESCE(n.description, n.name) AS content,

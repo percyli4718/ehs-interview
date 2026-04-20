@@ -68,9 +68,9 @@ class ESRetriever(BaseRetriever):
             logger.info(f"Connecting to Elasticsearch: {self.es_url}")
             self._client = AsyncElasticsearch(
                 self.es_url,
-                request_timeout=5,
+                request_timeout=15,
                 retry_on_timeout=True,
-                max_retries=1,
+                max_retries=2,
             )
         return self._client
 
@@ -177,15 +177,17 @@ class ESRetriever(BaseRetriever):
         validated_top_k = self._validate_top_k(top_k)
         start_time = time.time()
 
-        should_clauses = [
-            {
+        should_clauses = []
+
+        # 只有非空查询时才添加 user_query 子句
+        if user_query.strip():
+            should_clauses.append({
                 "multi_match": {
                     "query": user_query,
                     "fields": [self.title_boost, DEFAULT_CONTENT_FIELD],
                     "type": self.query_type,
                 }
-            }
-        ]
+            })
 
         if hazard_terms:
             should_clauses.append({
@@ -207,7 +209,17 @@ class ESRetriever(BaseRetriever):
                 }
             })
 
-        query_body = {"bool": {"should": should_clauses, "minimum_should_match": 1}}
+        # 如果没有任何 should 子句，返回空结果
+        if not should_clauses:
+            logger.warning("ES search_with_boost called with no query terms")
+            return []
+
+        query_body = {
+            "bool": {
+                "should": should_clauses,
+                "minimum_should_match": 1,
+            }
+        }
 
         try:
             client = await self._get_client()

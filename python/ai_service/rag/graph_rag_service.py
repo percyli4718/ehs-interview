@@ -120,8 +120,12 @@ class GraphRAGService:
         enhanced = MultimodalEnhancer.enhance(query, context)
 
         logger.info(
-            f"Multimodal retrieve: query='{query}', hazards={enhanced.neo4j_hazards}, "
-            f"objects={enhanced.es_object_terms}"
+            f"Multimodal retrieve: query='{query}', hazards_zh={enhanced.neo4j_hazards_zh}, "
+            f"objects_zh={enhanced.es_object_terms_zh}"
+        )
+        logger.info(
+            f"ES hazard terms (zh): {enhanced.es_hazard_terms_zh}, "
+            f"ES object terms (zh): {enhanced.es_object_terms_zh}"
         )
 
         async def _safe_retrieve(coroutine, name: str) -> List[Document]:
@@ -135,16 +139,17 @@ class GraphRAGService:
                 return []
 
         neo4j_task = _safe_retrieve(
-            self.neo4j_retriever.search_hazards(enhanced.neo4j_hazards),
+            self.neo4j_retriever.search_hazards(enhanced.neo4j_hazards_zh, depth=3),
             "Neo4j hazard search",
         )
         es_task = _safe_retrieve(
             self.es_retriever.search_with_boost(
                 enhanced.es_user_query,
-                enhanced.es_hazard_terms,
-                enhanced.es_object_terms,
+                enhanced.es_hazard_terms_zh,
+                enhanced.es_object_terms_zh,
                 enhanced.es_hazard_boost,
                 enhanced.es_object_boost,
+                top_k=top_k,
             ),
             "ES boost search",
         )
@@ -153,19 +158,29 @@ class GraphRAGService:
             "Milvus search",
         )
 
+        # Limit each source to top_k before fusion to prevent one source dominating
         neo4j_results, es_results, milvus_results = await asyncio.gather(
             neo4j_task, es_task, milvus_task
         )
 
+        # Limit each source to a fraction of top_k for balanced fusion
+        max_per_source = max(3, top_k // 3)
+        neo4j_results = neo4j_results[:max_per_source]
+        es_results = es_results[:max_per_source]
+        milvus_results = milvus_results[:max_per_source]
+
+        # 当用户查询为空时，使用多模态摘要作为重排序 query
+        rerank_query = query if query.strip() else context.summary
+
         fused = self.rrf_fusion.merge_with_multimodal_weights(
             [es_results, milvus_results, neo4j_results],
             sources=["es", "milvus", "neo4j"],
-            multimodal_boost=2.0,
+            multimodal_boost=1.2,
         )
 
         try:
             reranked = await asyncio.wait_for(
-                asyncio.to_thread(self.bge_reranker.rerank_sync, query, fused[:top_k]),
+                asyncio.to_thread(self.bge_reranker.rerank_sync, rerank_query, fused[:top_k]),
                 timeout=RERANK_TIMEOUT,
             )
         except asyncio.TimeoutError:
