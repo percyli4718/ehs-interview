@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import axios from 'axios';
 import ArchLayout from '../components/ArchLayout';
 
@@ -47,6 +47,10 @@ const Multimodal: React.FC = () => {
   const [results, setResults] = useState<MultimodalResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isRecording, setIsRecording] = useState(false);
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
 
   // ── File handlers ────────────────────────────────────────────────────
 
@@ -83,11 +87,59 @@ const Multimodal: React.FC = () => {
     setVideoFiles(prev => prev.filter((_, i) => i !== index));
   }, []);
 
+  // ── Audio recording ────────────────────────────────────────────────
+
+  const startRecording = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      chunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          chunksRef.current.push(e.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/wav' });
+        setAudioBlob(blob);
+        stream.getTracks().forEach((t) => t.stop());
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+    } catch (err) {
+      setError('无法访问麦克风：' + (err as Error).message);
+    }
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    mediaRecorderRef.current?.stop();
+    setIsRecording(false);
+  }, []);
+
+  const clearAudio = useCallback(() => {
+    setAudioBlob(null);
+  }, []);
+
   // ── Search ───────────────────────────────────────────────────────────
+
+  const blobToBase64 = (blob: Blob): Promise<string> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = reader.result as string;
+        resolve(result.split(',')[1]);
+      };
+      reader.readAsDataURL(blob);
+    });
+  };
 
   const handleSearch = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query.trim() && imageFiles.length === 0 && videoFiles.length === 0) {
+    if (!query.trim() && imageFiles.length === 0 && videoFiles.length === 0 && !audioBlob) {
       setError('请输入查询文本或上传文件');
       return;
     }
@@ -96,10 +148,16 @@ const Multimodal: React.FC = () => {
     setResults(null);
 
     try {
+      let audioBase64: string | undefined;
+      if (audioBlob) {
+        audioBase64 = await blobToBase64(audioBlob);
+      }
+
       const response = await axios.post('/api/rag/retrieve_multimodal', {
         query: query.trim(),
         image_paths: imageFiles.map(f => f.path),
         video_paths: videoFiles.map(f => f.path),
+        audio_base64: audioBase64,
         top_k: topK,
         enhance_with_multimodal: enhance,
       });
@@ -109,7 +167,7 @@ const Multimodal: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [query, imageFiles, videoFiles, topK, enhance]);
+  }, [query, imageFiles, videoFiles, audioBlob, topK, enhance]);
 
   // ── Loading state ────────────────────────────────────────────────────
 
@@ -196,6 +254,51 @@ const Multimodal: React.FC = () => {
                 className="hidden"
               />
             </label>
+          </div>
+        </div>
+
+        {/* Audio recording */}
+        <div className="mb-4">
+          <label className="block text-sm font-medium text-gray-700 mb-1">语音输入</label>
+          <div className="flex items-center gap-3">
+            {!isRecording ? (
+              <button
+                type="button"
+                onClick={startRecording}
+                className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 transition-colors flex items-center gap-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                </svg>
+                开始录音
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={stopRecording}
+                className="px-4 py-2 bg-gray-500 text-white rounded-lg text-sm hover:bg-gray-600 transition-colors flex items-center gap-2 animate-pulse"
+              >
+                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                  <rect x="6" y="6" width="12" height="12" rx="2" />
+                </svg>
+                停止录音
+              </button>
+            )}
+            {audioBlob && (
+              <div className="flex items-center gap-2 text-xs text-green-600 bg-green-50 px-3 py-1.5 rounded-lg border border-green-200">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                已录制 {Math.round(audioBlob.size / 1024)}KB
+                <button
+                  type="button"
+                  onClick={clearAudio}
+                  className="ml-2 text-red-400 hover:text-red-600 underline"
+                >
+                  清除
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
