@@ -23,6 +23,7 @@ def mock_graph_rag_state():
     """Mock GraphRAG service."""
     mock_service = MagicMock()
     mock_service.retrieve = AsyncMock(return_value=[])
+    mock_service.multimodal_retrieve = AsyncMock(return_value=[])
     mock_service.close = AsyncMock()
     app.state.graph_rag_service = mock_service
     return mock_service

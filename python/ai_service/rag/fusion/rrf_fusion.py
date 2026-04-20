@@ -80,3 +80,45 @@ class RRFusion:
         )
 
         return [doc_map[doc_id] for doc_id, _ in sorted_doc_ids]
+
+    def merge_with_multimodal_weights(
+        self,
+        result_lists: List[List[Document]],
+        sources: List[str],
+        multimodal_boost: float = 2.0,
+    ) -> List[Document]:
+        """融合多路检索结果，Neo4j 来源的文档获得额外权重。
+
+        Args:
+            result_lists: 各检索源的结果列表
+            sources: 来源标识列表，顺序与 result_lists 对应
+            multimodal_boost: Neo4j 来源的 RRF 分数加成系数
+
+        Returns:
+            融合后的文档列表
+        """
+        if not result_lists:
+            return []
+
+        non_empty_lists = [rl for rl in result_lists if rl]
+        if not non_empty_lists:
+            return []
+
+        if len(sources) != len(result_lists):
+            return self.merge(result_lists)
+
+        scores: Dict[str, float] = defaultdict(float)
+        doc_map: Dict[str, Document] = {}
+
+        for result_list, source in zip(result_lists, sources):
+            if not result_list:
+                continue
+            for rank, doc in enumerate(result_list, 1):
+                rrf_score = 1.0 / (self.k + rank)
+                if source == "neo4j":
+                    rrf_score *= multimodal_boost
+                scores[doc.id] += rrf_score
+                doc_map[doc.id] = doc
+
+        sorted_doc_ids = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+        return [doc_map[doc_id] for doc_id, _ in sorted_doc_ids]

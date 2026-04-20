@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from typing import Optional
+from typing import List, Optional
 
 from neo4j import AsyncGraphDatabase
 from neo4j.exceptions import Neo4jError, ServiceUnavailable
@@ -30,7 +30,7 @@ RETURN
     1.0 AS score
 LIMIT $limit
 """
-QUERY_TIMEOUT: int = 30  # 秒
+QUERY_TIMEOUT: int = 10  # 秒
 DEFAULT_URI: str = "bolt://neo4j:7687"
 
 
@@ -49,6 +49,19 @@ class Neo4jRetriever(BaseRetriever):
         >>> async with Neo4jRetriever("bolt://neo4j:7687") as retriever:
         ...     results = await retriever.search("安全责任人", top_k=10)
     """
+
+    HAZARD_CYPHER_QUERY: str = """
+UNWIND $hazards AS hazard_name
+MATCH (h:Hazard)
+WHERE toLower(h.name) = toLower(hazard_name)
+OPTIONAL MATCH (h)-[*1..$depth]-(n)
+WITH DISTINCT n, hazard_name
+WHERE n IS NOT NULL AND n <> h
+RETURN DISTINCT
+    COALESCE(n.id, n.name) AS id,
+    COALESCE(n.description, n.name) AS content,
+    1.0 AS score
+"""
 
     def __init__(
         self,
@@ -127,6 +140,57 @@ class Neo4jRetriever(BaseRetriever):
 
         except (ServiceUnavailable, Neo4jError) as e:
             logger.error(f"Neo4j search failed: {e}")
+            return []
+
+    async def search_hazards(
+        self,
+        hazards: List[str],
+        depth: int = 3,
+    ) -> list[Document]:
+        """对每个检测到的 hazard 执行 Neo4j 图谱遍历查询。
+
+        Args:
+            hazards: hazard 名称列表
+            depth: 图谱遍历深度（1-3 跳）
+
+        Returns:
+            图谱关联的实体文档列表
+        """
+        if not hazards:
+            return []
+
+        hazards = list(dict.fromkeys(hazards))
+        start_time = time.time()
+
+        try:
+            driver = await self._get_driver()
+
+            async with driver.session(database=self.database) as session:
+                result = await session.run(
+                    self.HAZARD_CYPHER_QUERY,
+                    hazards=hazards,
+                    depth=depth,
+                    timeout_=60,
+                )
+
+                documents = [
+                    Document(
+                        id=record["id"],
+                        content=record.get("content", ""),
+                        score=record.get("score", 1.0),
+                        source="neo4j",
+                    )
+                    async for record in result
+                ]
+
+                logger.info(
+                    f"Neo4j hazard search: {hazards} -> {len(documents)} entities "
+                    f"in {time.time() - start_time:.3f}s"
+                )
+                return documents
+
+        except (ServiceUnavailable, Neo4jError) as e:
+            logger.error(f"Neo4j hazard search failed: {e}")
             return []
 
     async def close(self) -> None:

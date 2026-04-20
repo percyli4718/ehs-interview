@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Optional
+from typing import List, Optional
 
 from elasticsearch import AsyncElasticsearch, ConnectionError, ConnectionTimeout
 
@@ -68,9 +68,9 @@ class ESRetriever(BaseRetriever):
             logger.info(f"Connecting to Elasticsearch: {self.es_url}")
             self._client = AsyncElasticsearch(
                 self.es_url,
-                request_timeout=60,
+                request_timeout=5,
                 retry_on_timeout=True,
-                max_retries=3,
+                max_retries=1,
             )
         return self._client
 
@@ -142,6 +142,89 @@ class ESRetriever(BaseRetriever):
             self._log_search(query, validated_top_k, start_time)
 
         # 安全访问字段，处理缺失 content 的情况
+        return [
+            Document(
+                id=hit.get("_id", ""),
+                content=hit.get("_source", {}).get(DEFAULT_CONTENT_FIELD, ""),
+                score=hit.get("_score", 0.0),
+                source="es",
+            )
+            for hit in response.get("hits", {}).get("hits", [])
+        ]
+
+    async def search_with_boost(
+        self,
+        user_query: str,
+        hazard_terms: List[str],
+        object_terms: List[str],
+        hazard_boost: float = 2.0,
+        object_boost: float = 1.5,
+        top_k: int = DEFAULT_TOP_K,
+    ) -> list[Document]:
+        """带加权 boost 的 ES bool 查询。
+
+        Args:
+            user_query: 原始用户查询
+            hazard_terms: hazard 关键词（boost 更高）
+            object_terms: object 关键词
+            hazard_boost: hazard boost 系数
+            object_boost: object boost 系数
+            top_k: 返回结果数量
+
+        Returns:
+            文档列表
+        """
+        validated_top_k = self._validate_top_k(top_k)
+        start_time = time.time()
+
+        should_clauses = [
+            {
+                "multi_match": {
+                    "query": user_query,
+                    "fields": [self.title_boost, DEFAULT_CONTENT_FIELD],
+                    "type": self.query_type,
+                }
+            }
+        ]
+
+        if hazard_terms:
+            should_clauses.append({
+                "multi_match": {
+                    "query": " ".join(hazard_terms),
+                    "fields": [self.title_boost, DEFAULT_CONTENT_FIELD],
+                    "type": self.query_type,
+                    "boost": hazard_boost,
+                }
+            })
+
+        if object_terms:
+            should_clauses.append({
+                "multi_match": {
+                    "query": " ".join(object_terms),
+                    "fields": [self.title_boost, DEFAULT_CONTENT_FIELD],
+                    "type": self.query_type,
+                    "boost": object_boost,
+                }
+            })
+
+        query_body = {"bool": {"should": should_clauses, "minimum_should_match": 1}}
+
+        try:
+            client = await self._get_client()
+            response = await client.search(
+                index=self.index,
+                query=query_body,
+                size=validated_top_k,
+            )
+        except (ConnectionError, ConnectionTimeout) as e:
+            logger.error(f"Elasticsearch connection error in search_with_boost: {e}")
+            raise
+        except Exception as e:
+            logger.error(f"Elasticsearch search_with_boost error: {e}")
+            raise ConnectionError(f"Elasticsearch 请求失败：{str(e)}")
+        finally:
+            self._log_search(user_query, validated_top_k, start_time)
+
         return [
             Document(
                 id=hit.get("_id", ""),

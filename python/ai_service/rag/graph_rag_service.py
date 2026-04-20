@@ -11,6 +11,8 @@ from .retrievers.milvus_retriever import MilvusRetriever
 from .retrievers.neo4j_retriever import Neo4jRetriever
 from .fusion.rrf_fusion import RRFusion
 from .reranker.bge_reranker import BGEReranker
+from .multimodal_enhancer import MultimodalEnhancer
+from ..multimodal.image_captioner import MultimodalContext
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +22,9 @@ DEFAULT_MILVUS_URI = "http://milvus:19530"
 DEFAULT_NEO4J_URI = "bolt://neo4j:7687"
 DEFAULT_TOP_K = 50
 DEFAULT_RERANK_TOP_K = 10
+RETRIEVER_TIMEOUT = 15.0  # seconds per retriever
+RERANK_TIMEOUT = 10.0  # seconds for BGE reranker
+OVERALL_TIMEOUT = 30.0  # seconds for the entire retrieve call
 
 
 class GraphRAGService:
@@ -58,32 +63,119 @@ class GraphRAGService:
             重排序后的 Top-K 文档
         """
         # 三路并行检索（每路独立超时）
-        es_task = self._search_with_timeout(self.es_retriever, query, top_k)
-        milvus_task = self._search_with_timeout(self.milvus_retriever, query, top_k)
-        neo4j_task = self._search_with_timeout(self.neo4j_retriever, query, top_k)
+        async def _safe_retrieve(retriever, timeout: float = RETRIEVER_TIMEOUT) -> List[Document]:
+            """Wrapper that calls async retriever.search with timeout."""
+            try:
+                return await asyncio.wait_for(
+                    retriever.search(query, top_k),
+                    timeout=timeout
+                )
+            except asyncio.TimeoutError:
+                logger.warning(f"{retriever.__class__.__name__} timeout after {timeout}s")
+                return []
+            except Exception as e:
+                logger.error(f"{retriever.__class__.__name__} failed: {e}")
+                return []
 
         es_results, milvus_results, neo4j_results = await asyncio.gather(
-            es_task, milvus_task, neo4j_task, return_exceptions=True
+            _safe_retrieve(self.es_retriever),
+            _safe_retrieve(self.milvus_retriever),
+            _safe_retrieve(self.neo4j_retriever),
         )
-
-        # 处理异常
-        if isinstance(es_results, Exception):
-            logger.error(f"ES 检索失败：{es_results}")
-            es_results = []
-        if isinstance(milvus_results, Exception):
-            logger.error(f"Milvus 检索失败：{milvus_results}")
-            milvus_results = []
-        if isinstance(neo4j_results, Exception):
-            logger.error(f"Neo4j 检索失败：{neo4j_results}")
-            neo4j_results = []
 
         # RRF 融合
         fused = self.rrf_fusion.merge([es_results, milvus_results, neo4j_results])
 
         # BGE-Reranker 重排序（Top50 → Top10）
-        reranked = await self.bge_reranker.rerank(query, fused[:top_k])
+        try:
+            reranked = await asyncio.wait_for(
+                asyncio.to_thread(self.bge_reranker.rerank_sync, query, fused[:top_k]),
+                timeout=RERANK_TIMEOUT
+            )
+        except asyncio.TimeoutError:
+            logger.warning("BGE Reranker timeout, falling back to original ranking")
+            reranked = sorted(fused[:DEFAULT_RERANK_TOP_K], key=lambda d: d.score, reverse=True)
+        except Exception as e:
+            logger.error(f"Reranker failed: {e}")
+            reranked = sorted(fused[:DEFAULT_RERANK_TOP_K], key=lambda d: d.score, reverse=True)
 
-        return reranked[:DEFAULT_RERANK_TOP_K]
+        return reranked
+
+    async def multimodal_retrieve(
+        self,
+        query: str,
+        context: MultimodalContext,
+        top_k: int = DEFAULT_TOP_K,
+    ) -> List[Document]:
+        """多模态增强的三路检索。
+
+        Args:
+            query: 原始文本查询
+            context: MultimodalContext 多模态上下文
+            top_k: 返回文档数量
+
+        Returns:
+            重排序后的 Top-K 文档
+        """
+        enhanced = MultimodalEnhancer.enhance(query, context)
+
+        logger.info(
+            f"Multimodal retrieve: query='{query}', hazards={enhanced.neo4j_hazards}, "
+            f"objects={enhanced.es_object_terms}"
+        )
+
+        async def _safe_retrieve(coroutine, name: str) -> List[Document]:
+            try:
+                return await asyncio.wait_for(coroutine, timeout=RETRIEVER_TIMEOUT)
+            except asyncio.TimeoutError:
+                logger.warning(f"{name} timeout after {RETRIEVER_TIMEOUT}s")
+                return []
+            except Exception as e:
+                logger.error(f"{name} failed: {e}")
+                return []
+
+        neo4j_task = _safe_retrieve(
+            self.neo4j_retriever.search_hazards(enhanced.neo4j_hazards),
+            "Neo4j hazard search",
+        )
+        es_task = _safe_retrieve(
+            self.es_retriever.search_with_boost(
+                enhanced.es_user_query,
+                enhanced.es_hazard_terms,
+                enhanced.es_object_terms,
+                enhanced.es_hazard_boost,
+                enhanced.es_object_boost,
+            ),
+            "ES boost search",
+        )
+        milvus_task = _safe_retrieve(
+            self.milvus_retriever.search(enhanced.milvus_enhanced_query),
+            "Milvus search",
+        )
+
+        neo4j_results, es_results, milvus_results = await asyncio.gather(
+            neo4j_task, es_task, milvus_task
+        )
+
+        fused = self.rrf_fusion.merge_with_multimodal_weights(
+            [es_results, milvus_results, neo4j_results],
+            sources=["es", "milvus", "neo4j"],
+            multimodal_boost=2.0,
+        )
+
+        try:
+            reranked = await asyncio.wait_for(
+                asyncio.to_thread(self.bge_reranker.rerank_sync, query, fused[:top_k]),
+                timeout=RERANK_TIMEOUT,
+            )
+        except asyncio.TimeoutError:
+            logger.warning("BGE Reranker timeout in multimodal_retrieve, falling back")
+            reranked = sorted(fused[:DEFAULT_RERANK_TOP_K], key=lambda d: d.score, reverse=True)
+        except Exception as e:
+            logger.error(f"Reranker failed in multimodal_retrieve: {e}")
+            reranked = sorted(fused[:DEFAULT_RERANK_TOP_K], key=lambda d: d.score, reverse=True)
+
+        return reranked
 
     def retrieve_sync(self, query: str, top_k: int = DEFAULT_TOP_K) -> List[Document]:
         """
