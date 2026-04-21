@@ -10,7 +10,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +20,14 @@ import asyncio
 import subprocess
 import tempfile
 import base64
+
+# 输入校验常量
+MAX_QUERY_LENGTH = 500
+MAX_BASE64_SIZE = 10 * 1024 * 1024  # 10MB per file
+MAX_FILES_PER_REQUEST = 5
+ALLOWED_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
+ALLOWED_VIDEO_EXTENSIONS = {'.mp4', '.avi', '.mov', '.webm'}
+ALLOWED_AUDIO_EXTENSIONS = {'.wav', '.mp3', '.ogg', '.flac'}
 
 # YAML parser — try PyYAML, fall back to manual parsing
 try:
@@ -154,6 +162,10 @@ app = FastAPI(
 if OTEL_AVAILABLE and FastAPIInstrumentor is not None:
     FastAPIInstrumentor.instrument_app(app)
 
+# Register security middleware (size limit + rate limiting)
+from .middleware import register_security_middleware
+register_security_middleware(app)
+
 
 # ============ Prometheus 指标定义 ============
 
@@ -209,6 +221,30 @@ async def root():
 async def vllm_health():
     """vLLM 服务健康检查"""
     return await vllm_health_check()
+
+
+@app.get("/health/es")
+async def es_health():
+    """Elasticsearch 健康检查"""
+    from .health.check import check_elasticsearch
+    healthy = await check_elasticsearch()
+    return {"service": "elasticsearch", "status": "healthy" if healthy else "unhealthy"}
+
+
+@app.get("/health/milvus")
+async def milvus_health():
+    """Milvus 健康检查"""
+    from .health.check import check_milvus
+    healthy = await check_milvus()
+    return {"service": "milvus", "status": "healthy" if healthy else "unhealthy"}
+
+
+@app.get("/health/neo4j")
+async def neo4j_health():
+    """Neo4j 健康检查"""
+    from .health.check import check_neo4j
+    healthy = await check_neo4j()
+    return {"service": "neo4j", "status": "healthy" if healthy else "unhealthy"}
 
 
 @app.get("/ready")
@@ -313,6 +349,33 @@ class RetrieveRequest(BaseModel):
     top_k: int = 10
     sources: List[str] = ["es", "milvus", "neo4j"]
 
+    @field_validator("query")
+    @classmethod
+    def validate_query(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("query 不能为空")
+        if len(v) > MAX_QUERY_LENGTH:
+            raise ValueError(f"query 长度不能超过 {MAX_QUERY_LENGTH} 字符")
+        return v.strip()
+
+    @field_validator("top_k")
+    @classmethod
+    def validate_top_k(cls, v: int) -> int:
+        if v < 1 or v > 100:
+            raise ValueError("top_k 必须在 1-100 之间")
+        return v
+
+    @field_validator("sources")
+    @classmethod
+    def validate_sources(cls, v: List[str]) -> List[str]:
+        valid_sources = {"es", "milvus", "neo4j"}
+        for src in v:
+            if src not in valid_sources:
+                raise ValueError(f"无效的检索源: {src}，有效值为 {', '.join(valid_sources)}")
+        if not v:
+            raise ValueError("至少需要一个检索源")
+        return v
+
 
 class RetrieveResponse(BaseModel):
     """检索响应"""
@@ -407,6 +470,49 @@ class MultimodalRetrieveRequest(BaseModel):
     audio_base64: Optional[str] = None
     top_k: int = 10
     enhance_with_multimodal: bool = True
+
+    @field_validator("query")
+    @classmethod
+    def validate_query(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("query 不能为空")
+        if len(v) > MAX_QUERY_LENGTH:
+            raise ValueError(f"query 长度不能超过 {MAX_QUERY_LENGTH} 字符")
+        return v.strip()
+
+    @field_validator("top_k")
+    @classmethod
+    def validate_top_k(cls, v: int) -> int:
+        if v < 1 or v > 100:
+            raise ValueError("top_k 必须在 1-100 之间")
+        return v
+
+    @field_validator("image_base64s")
+    @classmethod
+    def validate_images(cls, v: List[str]) -> List[str]:
+        if len(v) > MAX_FILES_PER_REQUEST:
+            raise ValueError(f"图像数量不能超过 {MAX_FILES_PER_REQUEST} 个")
+        for i, b64_str in enumerate(v):
+            if len(b64_str) > MAX_BASE64_SIZE:
+                raise ValueError(f"图像 #{i+1} 大小不能超过 10MB")
+        return v
+
+    @field_validator("video_base64s")
+    @classmethod
+    def validate_videos(cls, v: List[str]) -> List[str]:
+        if len(v) > MAX_FILES_PER_REQUEST:
+            raise ValueError(f"视频数量不能超过 {MAX_FILES_PER_REQUEST} 个")
+        for i, b64_str in enumerate(v):
+            if len(b64_str) > MAX_BASE64_SIZE:
+                raise ValueError(f"视频 #{i+1} 大小不能超过 10MB")
+        return v
+
+    @field_validator("audio_base64")
+    @classmethod
+    def validate_audio(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and len(v) > MAX_BASE64_SIZE:
+            raise ValueError("音频大小不能超过 10MB")
+        return v
 
 
 class MultimodalDocument(BaseModel):
@@ -678,6 +784,23 @@ class DecisionRequest(BaseModel):
     incident_level: Optional[str] = None
     location: Optional[Dict[str, float]] = None
     sensor_data: Optional[Dict[str, Any]] = None
+
+    @field_validator("incident_level")
+    @classmethod
+    def validate_incident_level(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in ("low", "medium", "high", "critical"):
+            raise ValueError("incident_level 必须是 low, medium, high 或 critical")
+        return v
+
+    @field_validator("location")
+    @classmethod
+    def validate_location(cls, v: Optional[Dict[str, float]]) -> Optional[Dict[str, float]]:
+        if v is not None:
+            if "lat" not in v or "lng" not in v:
+                raise ValueError("location 必须包含 lat 和 lng 字段")
+            if not (-90 <= v["lat"] <= 90) or not (-180 <= v["lng"] <= 180):
+                raise ValueError("location 经纬度超出有效范围")
+        return v
 
 
 class DecisionResponse(BaseModel):

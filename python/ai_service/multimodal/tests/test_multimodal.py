@@ -111,9 +111,7 @@ class TestMockScenarioMatching:
     def test_default_scenario(self):
         """默认场景（不匹配任何关键字）"""
         scenario = _match_mock_scenario("/data/camera_normal.jpg")
-        assert scenario["summary"] == (
-            "Standard surveillance camera feed. No immediate hazards detected."
-        )
+        assert scenario["summary"] == "标准监控摄像头画面。未检测到立即危险。"
         assert scenario["hazards"] == []
 
 
@@ -123,8 +121,10 @@ class TestMockScenarioMatching:
 class TestImageCaptioner:
     """ImageCaptioner 测试"""
 
-    def test_mock_mode_auto_detection(self):
+    def test_mock_mode_auto_detection(self, monkeypatch):
         """测试自动检测 Mock 模式（无 VLM URL 时）"""
+        monkeypatch.delenv("VLM_BASE_URL", raising=False)
+        monkeypatch.delenv("VLLM_BASE_URL", raising=False)
         captioner = ImageCaptioner()
         assert captioner._use_mock is True
         assert captioner._client is None

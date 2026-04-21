@@ -96,7 +96,7 @@ class TestMultimodalRetrieve:
 
         response = client.post("/api/rag/retrieve_multimodal", json={
             "query": "Warehouse incident",
-            "image_paths": ["/tmp/test.jpg"],
+            "image_base64s": ["dGVzdF9pbWFnZV9kYXRh"],
         })
         assert response.status_code == 200
         data = response.json()
@@ -121,7 +121,7 @@ class TestMultimodalRetrieve:
 
         response = client.post("/api/rag/retrieve_multimodal", json={
             "query": "Building inspection",
-            "image_paths": ["/tmp/a.jpg", "/tmp/b.jpg"],
+            "image_base64s": ["dGVzdF9h", "dGVzdF9i"],
         })
         assert response.status_code == 200
         data = response.json()
@@ -140,7 +140,7 @@ class TestMultimodalRetrieve:
 
         client.post("/api/rag/retrieve_multimodal", json={
             "query": "original query",
-            "image_paths": ["/tmp/test.jpg"],
+            "image_base64s": ["dGVzdF9pbWFnZQ=="],
             "enhance_with_multimodal": False,
         })
         # retrieve should be called with original query
@@ -155,7 +155,7 @@ class TestMultimodalRetrieve:
         )
         response = client.post("/api/rag/retrieve_multimodal", json={
             "query": "test",
-            "image_paths": ["/nonexistent.jpg"],
+            "image_base64s": ["dGVzdF9pbWFnZQ=="],
         })
         assert response.status_code == 500
 
