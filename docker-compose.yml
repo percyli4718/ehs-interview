@@ -150,7 +150,7 @@ services:
 
   # ============ 可观测性 ============
 
-  # LangFuse (LLMOps Trace)
+  # LangFuse (LLMOps Trace) — ClickHouse v3 事件存储
   langfuse:
     image: langfuse/langfuse:latest
     container_name: ehs-langfuse
@@ -162,46 +162,74 @@ services:
       - ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000
       - NEXTAUTH_URL=http://localhost:3001
       - NEXTAUTH_SECRET=mysecret
+      - CLICKHOUSE_URL=http://clickhouse:8123
+      - CLICKHOUSE_MIGRATION_URL=clickhouse://clickhouse:9000
+      - CLICKHOUSE_USER=clickhouse
+      - CLICKHOUSE_PASSWORD=clickhouse
+      - CLICKHOUSE_CLUSTER_ENABLED=false
+      - LANGFUSE_S3_EVENT_UPLOAD_BUCKET=langfuse-events
+      - LANGFUSE_S3_EVENT_UPLOAD_REGION=us-east-1
+      - LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT=http://minio:9000
+      - LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID=minioadmin
+      - LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY=minioadmin
+      - LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE=true
+      - LANGFUSE_S3_MEDIA_UPLOAD_BUCKET=langfuse-media
+      - LANGFUSE_S3_MEDIA_UPLOAD_REGION=us-east-1
+      - LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT=http://minio:9000
+      - LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID=minioadmin
+      - LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY=minioadmin
+      - LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE=true
     depends_on:
       postgres:
         condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+  # ClickHouse (LangFuse v3 事件存储)
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.3
+    container_name: ehs-clickhouse
+    ports:
+      - "8123:8123"
+      - "9002:9000"
+    environment:
+      - CLICKHOUSE_DB=default
+      - CLICKHOUSE_USER=clickhouse
+      - CLICKHOUSE_PASSWORD=clickhouse
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8123/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   # MLflow (实验追踪 + 模型注册)
   mlflow:
     image: ghcr.io/mlflow/mlflow:v2.17.0
     container_name: ehs-mlflow
     ports:
-      - "5000:5000"
+      - "5001:5000"
     environment:
       - MLFLOW_TRACKING_URI=http://mlflow:5000
       - BACKEND_STORE_URI=postgresql+psycopg2://postgres:ehs123456@postgres:5432/mlflow
       - ARTIFACT_ROOT=/mlruns
     volumes:
       - mlflow_data:/mlruns
-    command: >
-      bash -c "
-        pip install psycopg2-binary sqlalchemy &&
-        mlflow server
-          --host 0.0.0.0
-          --port 5000
-          --backend-store-uri postgresql+psycopg2://postgres:ehs123456@postgres:5432/mlflow
-          --default-artifact-root /mlruns
-      "
+    command: ["bash", "-c", "pip install psycopg2-binary sqlalchemy && mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri postgresql+psycopg2://postgres:ehs123456@postgres:5432/mlflow --default-artifact-root /mlruns"]
     depends_on:
       postgres:
         condition: service_healthy
 
   # ============ 应用层 ============
 
-  # Python AI 服务 (待实现)
+  # Python AI 服务（复用已有 6GB 构建镜像，含 PyTorch + CUDA）
   ai-service:
-    build:
-      context: ./python
-      dockerfile: Dockerfile
+    image: ehs-ai-service:cached
     container_name: ehs-ai-service
     ports:
       - "50051:50051"  # gRPC
-      - "8000:8000"    # REST
+      - "8001:8000"    # REST
     environment:
       - ES_URL=http://elasticsearch:9200
       - MILVUS_URI=http://milvus:19530
@@ -265,6 +293,7 @@ volumes:
   pg_data:
   redis_data:
   mlflow_data:
+  clickhouse_data:
 
 networks:
   default:
