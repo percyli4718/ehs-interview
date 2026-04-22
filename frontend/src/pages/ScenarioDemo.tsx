@@ -322,33 +322,36 @@ const ScenarioDemo: React.FC = () => {
                   </span>
                 </h2>
                 <div className="space-y-3">
-                  {result.retrieved_plans.map((plan, index) => (
-                    <div
-                      key={plan.id}
-                      className="p-4 bg-gradient-to-r from-blue-50 to-blue-100 rounded-xl border border-blue-200 hover:shadow-md transition-all"
-                    >
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center space-x-3">
-                          <span className="flex items-center justify-center w-8 h-8 bg-blue-600 text-white rounded-full font-bold text-sm">
-                            {index + 1}
-                          </span>
-                          <div>
-                            <div className="flex items-center space-x-2 mb-1">
-                              <span className="text-xs px-2 py-0.5 bg-blue-600 text-white rounded">
-                                {plan.source === 'milvus' && '向量检索'}
-                                {plan.source === 'es' && '全文检索'}
-                                {plan.source === 'neo4j' && '图谱检索'}
-                              </span>
-                              <span className="text-xs text-gray-500">
-                                相关性：{(plan.score * 100).toFixed(1)}%
-                              </span>
+                  {(() => {
+                    const maxScore = Math.max(...result.retrieved_plans.map(p => p.score), 0.01);
+                    return result.retrieved_plans.map((plan, index) => (
+                      <div
+                        key={plan.id}
+                        className="p-4 bg-gradient-to-r from-blue-50 to-blue-100 rounded-xl border border-blue-200 hover:shadow-md transition-all"
+                      >
+                        <div className="flex items-start justify-between">
+                          <div className="flex items-center space-x-3">
+                            <span className="flex items-center justify-center w-8 h-8 bg-blue-600 text-white rounded-full font-bold text-sm">
+                              {index + 1}
+                            </span>
+                            <div>
+                              <div className="flex items-center space-x-2 mb-1">
+                                <span className="text-xs px-2 py-0.5 bg-blue-600 text-white rounded">
+                                  {plan.source === 'milvus' && '向量检索'}
+                                  {plan.source === 'es' && '全文检索'}
+                                  {plan.source === 'neo4j' && '图谱检索'}
+                                </span>
+                                <span className="text-xs text-gray-500">
+                                  相关性：{((plan.score / maxScore) * 100).toFixed(1)}%
+                                </span>
+                              </div>
+                              <div className="text-gray-800 font-medium">{plan.content}</div>
                             </div>
-                            <div className="text-gray-800 font-medium">{plan.content}</div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    ));
+                  })()}
                 </div>
               </div>
             )}

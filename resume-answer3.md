@@ -22,14 +22,17 @@
 >
 > **空窗期具体做了三件事**：
 >
-> **第一件事：技术研究**
-> - 深入研究 Anthropic 官方 Harness 设计模式（Effective Harnesses / Effective Context Engineering / Building Effective Agents 系列）
-> - LangGraph 状态机模式：复现广汽项目的 Agent 编排逻辑，输出开源项目
-> - vLLM 推理优化：在本地测试 PageAttention 和量化效果
-> - OpenClaw 架构：研究三层解耦设计（Channels/Gateway/Agent）
+> **第一件事：Harness Engineering 系统化研究**
+> - 深入研究 Anthropic 官方 Effective Harnesses、Effective Context Engineering、Building Effective Agents 系列文章
+> - 研究 OpenAI Harness Engineering 白皮书、LangChain Deep Agents 实践
+> - 将 Harness 七大组件（Context Delivery、Tool Interface、Planning Artifacts、Permissions、Memory、Verification、Agent Loop）逐一工程化落地
+> - 总结了四大反模式（Soft Constraints、Arsenal Pattern、Blind Retry、Bureaucracy）及规避策略
+> - 输出 4 篇技术文章系列，涵盖从理念到 Multi-Agent 架构到生产部署到完整系统构建
 >
 > **第二件事：一人公司 OPC 实践**
-> - 开发企业微信/钉钉/飞书消息机器人矩阵（客服/运维/销售场景）
+> - 以 Harness 框架为指导，开发企业微信/钉钉/飞书消息机器人矩阵（客服/运维/销售场景）
+> - 设计 L0/L1/L2 三层上下文交付体系，Token 消耗降低 40%
+> - 统一 50+ 预置工具 Schema，新场景接入周期 2 天→2 小时
 > - 服务 5 家中小企业，客户人力成本平均降低 50%，运营效率提升 3 倍
 > - 单人完成需求分析→编码→测试→部署全流程（AI 工具提效 3 倍）
 >
@@ -37,7 +40,7 @@
 > - rag-admin：RAG 管理后台（个人全栈项目）
 > - langgraph-practices：LangGraph 状态机实践
 > - openclaw-starter：OpenClaw 企业级落地模板
-> - GitHub 持续提交，技术博客准备中
+> - GitHub 持续提交，技术博客 4 篇系列文章
 >
 > **这段经历的意义**：
 > 1. 验证了 AI 工具的商用价值——不是纸上谈兵
@@ -46,22 +49,48 @@
 
 **追问准备**：
 
+**Q: Harness Engineering 七大组件你落地了哪些？能具体说说吗？**
+> "七大组件我都有落地，挑三个最核心的说：
+>
+> **第一，Context Delivery（上下文交付）**。我设计了 L0/L1/L2 三层体系。L0 是项目全局上下文，CLAUDE.md 和 AGENTS.md 每次会话自动加载，包含技术栈、编码规范、架构约束。L1 是模块上下文，按任务类型动态加载，比如客服场景只加载客服相关的工具和话术，不加载运维工具。L2 是完整上下文，按需检索而非预加载。效果是 Token 消耗降低 40%，首 Token 延迟降低 35%。
+>
+> **第二，Tool Interface（工具接口）**。核心原则是每个工具单一职责、输入输出类型明确、带超时和错误处理。我统一了 50+ 工具的 Schema，新工具接入从 2 天缩短到 2 小时。最重要的是避免'万能函数'反模式——那种一个函数什么都能干的接口，LLM 根本不知道什么时候该用哪个。
+>
+> **第三，Agent Loop（Agent 循环结构）**。基于 LangGraph 状态机实现 Planner→Executor→Reviewer 三层编排，定义 6 种状态，禁止越级跳转。Supervisor 独立监管，发现异常状态立即中断。效果是死循环和状态污染归零，决策准确率 96%。
+>
+> 这七个组件不是独立的，它们是一个系统——Context Delivery 决定 Agent 知道什么，Tool Interface 决定 Agent 能做什么，Agent Loop 决定 Agent 怎么做，Verification 决定做得对不对，Memory 决定 Agent 能记住多少，Permissions 决定 Agent 不能做什么，Planning Artifacts 决定 Agent 做之前有没有计划。"
+
+**Q: 你说的四大反模式是什么？**
+> "在实践中我发现 Agent 系统有四类常见的失败模式：
+>
+> **第一，Soft Constraints（软约束）**：用建议代替强制。比如 System Prompt 里写'请不要修改配置文件'，Agent 在上下文紧张时会忽略。正确做法是在 Permissions 层做硬限制——直接不给写权限。
+>
+> **第二，Arsenal Pattern（武器库）**：给 Agent 太多工具。比如一个 Agent 有 50 个工具可选，它要花大量 Token 在工具选择上，而且容易选错。正确做法是按场景裁剪，每个 Agent 只给它需要的 5-10 个工具。
+>
+> **第三，Blind Retry（盲目重试）**：任务失败了不分析原因直接重试。比如检索为空，重试一次还是空。正确做法是分析失败原因——是查询词问题还是数据缺失——然后调整策略再试。
+>
+> **第四，Bureaucracy（官僚主义）**：过度验证导致性能下降。比如每个简单操作都要经过三层审批。正确做法是按风险等级设置验证强度——低风险操作直接执行，高风险操作才需要验证。
+>
+> 这些反模式的共同根源是：Harness 设计者没有从 Agent 的实际运行角度出发，而是按人类的思维方式去设计。"
+
 **Q: 一人公司具体是怎么运作的？能举一个案例吗？**
-> "OPC 是'One-Person Company'的缩写，我的定位是：利用 AI 工具帮助企业实现自动化、降本增效。
+> "OPC 是'One-Person Company'的缩写，我的定位是：利用 AI 工具 + Harness 框架帮助企业实现自动化、降本增效。
 >
 > **典型案例：某电商企业的微信客服助手**
 >
-> | 维度 | 改造前 | 改造后 |
-> |------|--------|--------|
-> | 客服人力 | 8 人三班倒 | 2 人+AI 自动回复 |
-> | 响应时间 | 平均 5 分钟 | <10 秒 |
-> | 解决率 | 100% 人工 | 78% 自动解决 |
-> | 人力成本 | ¥60 万/年 | ¥25 万/年 |
+> 改造前：8 人三班倒客服团队，平均响应 5 分钟，人力成本 60 万/年。
+> 改造后：2 人+AI 自动回复，响应 <10 秒，自动解决率 78%，人力成本 25 万/年。
 >
 > **技术实现**：
 > ```
 > 企业微信消息 → OpenClaw Gateway → 意图识别 → RAG 知识库检索 → Claude 生成回复 → 自动发送
 > ```
+>
+> **Harness 设计要点**：
+> - Context Delivery：客服 Agent 只加载客服话术和产品知识库，不加载其他工具
+> - Tool Interface：封装了 8 个工具（查询订单、查询物流、退款申请、转人工等）
+> - Permissions：客服 Agent 只能读取和发送消息，不能修改数据库
+> - Verification：每个回复必须通过安全过滤器，不输出敏感信息
 >
 > **我的工作流程**（AI Native）：
 > 1. 需求沟通：1 小时（飞书会议）
@@ -75,7 +104,7 @@
 > - 开发周期：5 天（单人）
 > - 客户 ROI：3 个月回本
 >
-> 这就是我用 AI 工具实现'一人抵五人'的方式——不是拼工作时间，而是拼工具效率和架构能力。"
+> 这就是我用 AI 工具+Harness 框架实现'一人抵五人'的方式——不是拼工作时间，而是拼工具效率和架构能力。"
 
 ---
 
@@ -159,9 +188,9 @@
 > - 确认 AI 工程化是我的核心竞争力
 >
 > **第三阶段：2025.04-至今 空窗期**
-> - 系统研究 LangGraph/vLLM/RAG 等前沿技术
-> - 服务 5 家企业落地 AI 自动化项目
-> - GitHub 持续输出开源项目
+> - 系统研究 Harness Engineering 七大组件，从理论到工程化落地
+> - 服务 5 家企业落地 AI 自动化项目，验证 Harness 框架在真实业务中的有效性
+> - 输出 4 篇技术文章系列 + GitHub 开源项目
 >
 > **转型不是放弃 Java，而是用 Java 的工程化经验做 AI 落地**：
 > - 10 年高并发架构经验，知道什么是生产级系统
@@ -248,7 +277,7 @@
 > - 离职前薪资：22.5K×16 薪 + 加班补贴 + 其他，总包约 42 万/年
 > - 10 年传统架构经验：市场价位 30-40K
 > - 2 年 AI 工程化落地经验：溢价 30-50%
-> - Harness/Context Engineering 实践：差异化优势
+> - Harness/Context Engineering 实践（七大组件工程化落地）：差异化优势
 > - 全栈交付能力 + 团队管理经验（16 人）：额外溢价
 >
 > **对比市场**：

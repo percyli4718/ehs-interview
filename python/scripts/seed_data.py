@@ -186,8 +186,8 @@ async def seed_elasticsearch(es_url: str, documents: List[Dict]) -> int:
                 "mappings": {
                     "properties": {
                         "id": {"type": "keyword"},
-                        "title": {"type": "text", "analyzer": "ik_max_word"},
-                        "content": {"type": "text", "analyzer": "ik_max_word"},
+                        "title": {"type": "text", "analyzer": "standard"},
+                        "content": {"type": "text", "analyzer": "standard"},
                         "category": {"type": "keyword"},
                         "keywords": {"type": "keyword"},
                         "metadata": {"type": "object"},
@@ -217,12 +217,12 @@ async def seed_elasticsearch(es_url: str, documents: List[Dict]) -> int:
 async def seed_milvus(milvus_uri: str, documents: List[Dict]) -> int:
     """灌入数据到 Milvus (使用 mock 向量)"""
     try:
-        from pymilvus import MilvusClient
+        from pymilvus import MilvusClient, DataType
     except ImportError:
         logger.error("pymilvus 包未安装")
         return 0
 
-    client = MilvusClient(milvus_uri, timeout=10)
+    client = MilvusClient(milvus_uri, timeout=30)
 
     try:
         collection_name = "ehs_vectors"
@@ -232,14 +232,24 @@ async def seed_milvus(milvus_uri: str, documents: List[Dict]) -> int:
             client.drop_collection(collection_name)
             logger.info(f"Dropped existing collection: {collection_name}")
 
-        # 创建集合 (1024 维向量，匹配 BGE-large-zh)
+        # 创建集合 (pymilvus 2.6.x API)
+        schema = client.create_schema(
+            auto_id=False,
+            enable_dynamic_field=True,
+        )
+        schema.add_field(field_name="id", datatype=DataType.VARCHAR, max_length=64, is_primary=True)
+        schema.add_field(field_name="title", datatype=DataType.VARCHAR, max_length=500)
+        schema.add_field(field_name="content", datatype=DataType.VARCHAR, max_length=5000)
+        schema.add_field(field_name="category", datatype=DataType.VARCHAR, max_length=100)
+        schema.add_field(field_name="embedding", datatype=DataType.FLOAT_VECTOR, dim=1024)
+
+        index_params = client.prepare_index_params()
+        index_params.add_index(field_name="embedding", metric_type="COSINE", index_type="AUTOINDEX")
+
         client.create_collection(
             collection_name=collection_name,
-            dimension=1024,
-            primary_field_name="id",
-            auto_id=False,
-            vector_field_name="embedding",
-            metric_type="COSINE",
+            schema=schema,
+            index_params=index_params,
         )
         logger.info(f"Created collection: {collection_name}")
 
@@ -263,7 +273,7 @@ async def seed_milvus(milvus_uri: str, documents: List[Dict]) -> int:
             })
 
         client.insert(collection_name=collection_name, data=entities)
-        client.flush(collection_name=collection_name)
+        client.flush(collection_name)
 
         # 验证
         count = client.query(collection_name=collection_name, filter="", output_fields=["count(*)"])
@@ -295,7 +305,7 @@ async def seed_neo4j(neo4j_uri: str, neo4j_password: str) -> tuple:
 
             # 插入 Hazard 节点
             hazard_count = 0
-            for hazard in NEO4J_HAZARDS:
+            for hazard in NEO4j_HAZARDS:
                 await session.run(
                     """
                     MERGE (h:Hazard {name: $name})

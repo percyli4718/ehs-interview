@@ -22,9 +22,9 @@ DEFAULT_MILVUS_URI = "http://milvus:19530"
 DEFAULT_NEO4J_URI = "bolt://neo4j:7687"
 DEFAULT_TOP_K = 50
 DEFAULT_RERANK_TOP_K = 10
-RETRIEVER_TIMEOUT = 15.0  # seconds per retriever
-RERANK_TIMEOUT = 10.0  # seconds for BGE reranker
-OVERALL_TIMEOUT = 30.0  # seconds for the entire retrieve call
+RETRIEVER_TIMEOUT = 60.0  # seconds per retriever (first call needs model loading)
+RERANK_TIMEOUT = 60.0  # seconds for BGE reranker (first call needs model loading)
+OVERALL_TIMEOUT = 120.0  # seconds for the entire retrieve call
 
 
 class GraphRAGService:

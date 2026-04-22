@@ -193,8 +193,11 @@ const RAGSearch: React.FC = () => {
         enhance_with_multimodal: enhance,
       });
       setResults(response.data);
-    } catch (err) {
-      setError('检索失败：' + (err as Error).message);
+    } catch (err: any) {
+      const detail = err.response?.data?.detail
+        ? JSON.stringify(err.response.data.detail, null, 2)
+        : (err as Error).message;
+      setError('检索失败：' + detail);
     } finally {
       setLoading(false);
     }
@@ -442,30 +445,33 @@ const RAGSearch: React.FC = () => {
             <div>
               <h3 className="text-base font-semibold text-gray-700 mb-3">检索文档</h3>
               <div className="space-y-3">
-                {results.documents.map((doc, index) => (
-                  <div key={doc.id} className="bg-white p-4 rounded-lg shadow border border-gray-100 hover:shadow-md transition-shadow">
-                    <div className="flex justify-between items-start mb-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm text-gray-400">#{index + 1}</span>
-                        <span className={`px-2 py-0.5 rounded text-xs font-medium ${sourceColor[doc.source] || sourceColor.text}`}>
-                          {doc.source}
+                {(() => {
+                  const maxScore = Math.max(...results.documents.map(d => d.score), 1);
+                  return results.documents.map((doc, index) => (
+                    <div key={doc.id} className="bg-white p-4 rounded-lg shadow border border-gray-100 hover:shadow-md transition-shadow">
+                      <div className="flex justify-between items-start mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm text-gray-400">#{index + 1}</span>
+                          <span className={`px-2 py-0.5 rounded text-xs font-medium ${sourceColor[doc.source] || sourceColor.text}`}>
+                            {doc.source}
+                          </span>
+                        </div>
+                        <span className="text-sm font-mono text-gray-500">
+                          相关度: {((doc.score / maxScore) * 100).toFixed(1)}%
                         </span>
                       </div>
-                      <span className="text-sm font-mono text-gray-500">
-                        相关度: {(doc.score * 100).toFixed(1)}%
-                      </span>
-                    </div>
-                    <p className="text-gray-800 text-sm leading-relaxed">{doc.content}</p>
-                    {doc.multimodal_context && (
-                      <div className="mt-2 pt-2 border-t border-gray-100">
-                        <p className="text-xs text-gray-500">
-                          <span className="font-medium text-blue-600">多模态上下文: </span>
-                          {doc.multimodal_context}
-                        </p>
-                      </div>
-                    )}
+                      <p className="text-gray-800 text-sm leading-relaxed">{doc.content}</p>
+                      {doc.multimodal_context && (
+                        <div className="mt-2 pt-2 border-t border-gray-100">
+                          <p className="text-xs text-gray-500">
+                            <span className="font-medium text-blue-600">多模态上下文: </span>
+                            {doc.multimodal_context}
+                          </p>
+                        </div>
+                      )}
                   </div>
-                ))}
+                ));
+              })()}
               </div>
             </div>
           )}

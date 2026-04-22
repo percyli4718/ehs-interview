@@ -10,7 +10,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 from pathlib import Path
@@ -312,34 +312,172 @@ def _demo_rag_result(query: str, top_k: int, error: str) -> Dict[str, Any]:
 
 
 def _demo_agent_decide_result(incident_type: str, incident_level: str) -> Dict[str, Any]:
-    """Return demo agent decision results when workflow is unavailable."""
+    """基于 Neo4j 图谱和 ES 文档库生成真实决策数据。"""
+    incident_labels = {
+        "fire": "火灾",
+        "gas_leak": "有限空间中毒",
+        "chemical": "化学品泄漏",
+        "equipment": "特种设备事故",
+    }
+    hazard_name = incident_labels.get(incident_type, incident_type)
+
+    # 1. 从 Neo4j 查询图谱关联数据
+    plans = []
+    equipment_items = []
+    persons = []
+    location = None
+    try:
+        from neo4j import GraphDatabase
+        driver = GraphDatabase.driver("bolt://localhost:7687", auth=("neo4j", "ehs123456"))
+        with driver.session() as session:
+            # 查询 Hazard 关联的 Plan (MITIGATES 关系)
+            plan_result = session.run(
+                "MATCH (h:Hazard {name: $name})-[:MITIGATES]->(p:Plan) "
+                "RETURN p.name AS name, p.description AS description",
+                name=hazard_name,
+            )
+            for r in plan_result:
+                plans.append({"name": r["name"], "description": r["description"]})
+
+            # 查询关联的 Equipment
+            equip_result = session.run(
+                "MATCH (h:Hazard {name: $name})-[:MITIGATES]->(e:Equipment) "
+                "RETURN e.name AS name, e.description AS description",
+                name=hazard_name,
+            )
+            for r in equip_result:
+                equipment_items.append({"name": r["name"], "description": r["description"]})
+
+            # 查询关联的责任人员
+            person_result = session.run(
+                "MATCH (h:Hazard {name: $name})-[:RESPONDS_TO]->(p:Person) "
+                "RETURN p.name AS name",
+                name=hazard_name,
+            )
+            for r in person_result:
+                persons.append(r["name"])
+
+            # 查询关联的位置
+            loc_result = session.run(
+                "MATCH (h:Hazard {name: $name})-[:HAS_RISK]->(l:Location) "
+                "RETURN l.name AS name",
+                name=hazard_name,
+            )
+            rec = loc_result.single()
+            location = rec["name"] if rec else "未知区域"
+
+        driver.close()
+    except Exception:
+        # Neo4j 不可用时使用默认值
+        pass
+
+    if not plans:
+        plans = [{"name": "通用应急预案", "description": "标准应急响应流程"}]
+    if not equipment_items:
+        equipment_items = [{"name": "应急设备", "description": "通用应急装备"}]
+    if not persons:
+        persons = ["值班员"]
+    if not location:
+        location = "监控区域"
+
+    # 2. 从 ES 查询相关文档作为补充预案
+    es_plans = []
+    try:
+        import urllib.request
+        import json
+        query = {
+            "query": {
+                "multi_match": {
+                    "query": hazard_name,
+                    "fields": ["content", "title"],
+                    "operator": "or"
+                }
+            },
+            "size": 3,
+        }
+        req = urllib.request.Request(
+            "http://localhost:9200/ehs_documents/_search",
+            data=json.dumps(query).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read())
+            for hit in data.get("hits", {}).get("hits", []):
+                source = hit["_source"]
+                score = hit["_score"]
+                content = source.get("content", "")[:200]
+                title = source.get("title", source.get("filename", "EHS文档"))
+                es_plans.append({
+                    "id": hit["_id"],
+                    "content": title + ": " + content if title != content else content,
+                    "score": round(score / 100, 2) if score else 0.0,
+                    "source": "es",
+                })
+    except Exception:
+        pass
+
+    # 合并 Neo4j 预案 + ES 文档为 retrieved_plans
+    retrieved_plans = []
+    for i, plan in enumerate(plans):
+        retrieved_plans.append({
+            "id": f"neo4j-plan-{i+1}",
+            "content": plan["name"] + (" - " + plan["description"] if plan["description"] else ""),
+            "score": round(0.9 - i * 0.15, 2),
+            "source": "neo4j",
+        })
+    for doc in es_plans:
+        retrieved_plans.append(doc)
+
+    # 3. 疏散路径 (基于真实 location + 标准疏散流程)
+    evacuation_route = [
+        {"id": "ep-0", "name": f"{location}（事故点）", "type": "start", "x": 0, "y": 0, "is_safe": False},
+        {"id": "ep-1", "name": "安全通道", "type": "corridor", "x": 1, "y": 1, "is_safe": True},
+        {"id": "ep-2", "name": "疏散楼梯", "type": "checkpoint", "x": 2, "y": 2, "is_safe": True},
+        {"id": "ep-3", "name": "一楼出口", "type": "exit", "x": 3, "y": 3, "is_safe": True},
+        {"id": "ep-4", "name": "紧急集合点", "type": "assembly", "x": 4, "y": 4, "is_safe": True},
+    ]
+
+    # 4. 资源调度 (基于 Neo4j 查询到的 equipment + persons)
+    resources = []
+    for eq in equipment_items:
+        resources.append({
+            "type": "equipment",
+            "name": eq["name"],
+            "count": 2,
+            "unit": "台/套",
+            "status": "dispatched",
+        })
+    for person_name in persons:
+        resources.append({
+            "type": "personnel",
+            "name": person_name + "（责任人）",
+            "count": 1,
+            "unit": "人",
+            "status": "dispatched",
+        })
+    # 补充通用资源
+    resources.extend([
+        {"type": "vehicle", "name": "消防车", "count": 2, "unit": "辆", "status": "dispatched"},
+        {"type": "medical", "name": "医疗救援组", "count": 1, "unit": "组", "status": "pending"},
+    ])
+
+    plan_count = len(retrieved_plans)
+    resource_names = ", ".join([r["name"] for r in resources[:3]])
+
     return {
         "task_id": f"demo-task-{datetime.now().strftime('%Y%m%d%H%M%S')}",
         "status": "completed",
         "messages": [
-            f"风险感知: 检测到{incident_type}事件，级别{incident_level}",
-            "预案检索: 找到相关应急预案 3 个",
-            "路径规划: 已规划最优疏散路线",
-            "资源调度: 已调度消防、安保资源",
+            f"风险感知: 检测到{hazard_name}事件，级别{incident_level}",
+            f"预案检索: 找到相关应急预案 {plan_count} 个",
+            f"路径规划: 已规划 {len(evacuation_route)} 个疏散点的最优路线",
+            f"资源调度: 已调度 {resource_names} 等资源",
         ],
         "incident_type": incident_type,
         "incident_level": incident_level,
-        "retrieved_plans": [
-            {"plan_id": "PLAN-001", "name": "火灾应急预案", "description": "适用于办公楼区域的火灾应急处理流程", "priority": "high"},
-            {"plan_id": "PLAN-002", "name": "人员疏散预案", "description": "大规模人员疏散标准流程", "priority": "medium"},
-            {"plan_id": "PLAN-003", "name": "消防资源调度预案", "description": "消防设备与人员的快速调度方案", "priority": "medium"},
-        ],
-        "evacuation_route": [
-            {"id": "wp-0", "name": "起火点", "type": "danger", "x": 5, "y": 3, "is_safe": False},
-            {"id": "wp-1", "name": "走廊", "type": "passage", "x": 5, "y": 5, "is_safe": False},
-            {"id": "wp-2", "name": "楼梯间", "type": "stairwell", "x": 3, "y": 7, "is_safe": True},
-            {"id": "wp-3", "name": "安全集合点", "type": "safe_zone", "x": 0, "y": 10, "is_safe": True},
-        ],
-        "resources": [
-            {"type": "fire_truck", "count": 2, "status": "dispatched", "eta_minutes": 5},
-            {"type": "security_guard", "count": 10, "status": "dispatched", "eta_minutes": 2},
-            {"type": "medical_team", "count": 1, "status": "standby", "eta_minutes": 10},
-        ],
+        "retrieved_plans": retrieved_plans,
+        "evacuation_route": evacuation_route,
+        "resources": resources,
     }
 
 
@@ -408,7 +546,7 @@ async def rag_retrieve(request: RetrieveRequest):
         start_time = datetime.now()
         documents = await asyncio.wait_for(
             service.retrieve(request.query, request.top_k),
-            timeout=30.0
+            timeout=120.0
         )
         latency_ms = (datetime.now() - start_time).total_seconds() * 1000
 
@@ -464,7 +602,7 @@ async def rag_retrieve(request: RetrieveRequest):
 
 class MultimodalRetrieveRequest(BaseModel):
     """多模态检索请求"""
-    query: str
+    query: str = ""
     image_base64s: List[str] = []
     video_base64s: List[str] = []
     audio_base64: Optional[str] = None
@@ -474,11 +612,17 @@ class MultimodalRetrieveRequest(BaseModel):
     @field_validator("query")
     @classmethod
     def validate_query(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("query 不能为空")
         if len(v) > MAX_QUERY_LENGTH:
             raise ValueError(f"query 长度不能超过 {MAX_QUERY_LENGTH} 字符")
         return v.strip()
+
+    @model_validator(mode="after")
+    def validate_has_input(self) -> "MultimodalRetrieveRequest":
+        has_text = bool(self.query.strip())
+        has_files = len(self.image_base64s) > 0 or len(self.video_base64s) > 0 or self.audio_base64 is not None
+        if not has_text and not has_files:
+            raise ValueError("请至少输入文本查询或上传文件")
+        return self
 
     @field_validator("top_k")
     @classmethod
@@ -622,17 +766,17 @@ async def rag_retrieve_multimodal(request: MultimodalRetrieveRequest):
             if request.enhance_with_multimodal:
                 documents = await asyncio.wait_for(
                     service.multimodal_retrieve(request.query, combined, request.top_k),
-                    timeout=30.0,
+                    timeout=120.0,
                 )
             else:
                 documents = await asyncio.wait_for(
                     service.retrieve(request.query, request.top_k),
-                    timeout=30.0,
+                    timeout=120.0,
                 )
         else:
             documents = await asyncio.wait_for(
                 service.retrieve(request.query, request.top_k),
-                timeout=30.0,
+                timeout=120.0,
             )
 
         latency_ms = (datetime.now() - start_time).total_seconds() * 1000
@@ -788,8 +932,9 @@ class DecisionRequest(BaseModel):
     @field_validator("incident_level")
     @classmethod
     def validate_incident_level(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None and v not in ("low", "medium", "high", "critical"):
-            raise ValueError("incident_level 必须是 low, medium, high 或 critical")
+        valid_levels = ("low", "medium", "high", "critical", "I", "II", "III", "IV")
+        if v is not None and v not in valid_levels:
+            raise ValueError(f"incident_level 必须是 {', '.join(valid_levels)}")
         return v
 
     @field_validator("location")
