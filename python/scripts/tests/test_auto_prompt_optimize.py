@@ -1,18 +1,16 @@
 """Tests for auto_prompt_optimize.py pipeline."""
 import pytest
-import asyncio
 from unittest.mock import MagicMock, patch, AsyncMock
 
 
 class TestMockEvaluator:
-    def test_mock_evaluator_returns_score(self):
+    @pytest.mark.asyncio
+    async def test_mock_evaluator_returns_score(self):
         """MockEvaluator returns a float score between 0 and 1."""
         from scripts.auto_prompt_optimize import MockEvaluator
 
         evaluator = MockEvaluator()
-        score = asyncio.get_event_loop().run_until_complete(
-            evaluator.evaluate("test", "## Role\nSome content\nMore lines", "v1.0.0")
-        )
+        score = await evaluator.evaluate("test", "## Role\nSome content\nMore lines", "v1.0.0")
         assert 0 <= score <= 1.0
 
 
