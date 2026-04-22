@@ -2,8 +2,8 @@
 
 > 项目时间：2026-04-18 ~ 2026-04-22（5 天密集开发）
 > 技术栈：FastAPI + React 18 + GraphRAG(ES+Milvus+Neo4j) + QLoRA + LangGraph + LangFuse + MLflow + Istio + K3s
-> 代码量：86 Python 文件（5818 行）, 26 TSX/TS 文件（5503 行）, 37 测试文件（74 测试用例）, 94 次 commit
-> 基础设施：Docker Compose 12 容器, K8s 44 清单文件
+> 代码量：86 Python 文件（13385 行）, 26 TSX/TS 文件（5631 行）, 37 测试文件（293 测试用例）, 95 次 commit
+> 基础设施：Docker Compose 13 容器, K8s 42 清单文件
 > 文档：设计文档 + 产品简述 + 8 篇技术文章 + 面试 Q&A + 覆盖分析
 
 ---
@@ -104,7 +104,7 @@
 | **Multi-Agent** | LangGraph 四 Agent 编排（风险感知 → 预案检索 → 路径规划 → 资源调度） | Agent 编排能力 |
 | **LLMOps** | LangFuse 追踪 + MLflow 实验 + Prometheus 指标 | 生产级运维监控 |
 | **模型微调** | QLoRA 4-bit 量化 + LoRA 微调 | 领域知识注入 |
-| **基础设施** | Docker Compose 12 容器 + K3s + Istio 服务网格 | 云原生部署能力 |
+| **基础设施** | Docker Compose 13 容器 + K3s + Istio 服务网格 | 云原生部署能力 |
 | **前端** | React 18 + TypeScript + Vite + TailwindCSS，5 个功能页面 | 全栈能力 |
 
 ### 1.3 项目范围定义
@@ -185,9 +185,10 @@ GraphRAG 的优势：
                            │ 生产: Nginx 反向代理 → ai-service:8000
 ┌──────────────────────────▼──────────────────────────────────────┐
 │                  AI Service (FastAPI, port 8000)                 │
-│  入口: python/ai_service/server.py (2520 行)                     │
+│  端口: 8000 (REST), 50051 (gRPC)                                    │
 │  协议: REST API (HTTP/JSON) + gRPC (50051, proto 定义)           │
 │  指标: Prometheus /metrics 端点                                   │
+│  端点: 29 个 API 路由                                              │
 │                                                                  │
 │  ┌─────────────┐  ┌──────────────┐  ┌──────────────────────┐   │
 │  │ GraphRAG    │  │ Multi-Agent  │  │ Prompt Management    │   │
@@ -321,7 +322,7 @@ proxy: {
 python/ai_service/
 ├── __init__.py
 ├── __main__.py                     # python -m ai_service.server 入口
-├── server.py                       # FastAPI 主应用（2520 行，40+ 端点）
+├── server.py                       # FastAPI 主应用（2519 行，29 端点）
 ├── config.py                       # 所有配置类（220 行）
 ├── middleware.py                   # CORS、速率限制等中间件
 │
@@ -506,7 +507,7 @@ python/ai_service/
 ```
 Docker Compose（开发环境）:
 ┌─────────────────────────────────────────────────┐
-│  12 个容器                                         │
+│  13 个容器                                         │
 │                                                   │
 │  存储层:                                           │
 │  ├── elasticsearch:8.11.0 (端口 9200)            │
@@ -530,7 +531,7 @@ Docker Compose（开发环境）:
 
 K3s（生产环境）:
 ┌─────────────────────────────────────────────────┐
-│  44 个 K8s 清单文件                                │
+│  42 个 K8s 清单文件                                │
 │                                                   │
 │  00-namespaces.yaml    → 命名空间定义              │
 │  10-storage/           → 持久卷声明                │
@@ -1412,7 +1413,7 @@ class RagasEvaluator:
 
 ### 3.9 前端页面系统
 
-前端共 14 个页面组件，分为两大类：
+前端共 15 个页面组件，分为两大类：
 
 **核心功能页面**：
 1. **RAGSearch.tsx**（514 行）：主检索页面，支持文本 / 图像 / 视频 / 语音输入
@@ -1593,7 +1594,7 @@ VLLM_TOKENS_TOTAL = Counter(
 
 #### 4.3.1 Docker Compose 开发
 
-`docker-compose up -d` 一键启动全部 12 个容器。
+`docker-compose up -d` 一键启动全部 13 个容器。
 
 **存储配置（重要！）**：
 - Maven 依赖：`/data/maven`（系统盘空间小，不存大文件）
@@ -1602,7 +1603,7 @@ VLLM_TOKENS_TOTAL = Counter(
 
 #### 4.3.2 K3s 生产部署
 
-44 个 K8s 清单文件，按类型分目录：
+42 个 K8s 清单文件，按类型分目录：
 
 ```
 infra/k8s/
@@ -1674,7 +1675,7 @@ python/ai_service/
 
 **测试统计**：
 - 37 个测试文件
-- 74 个测试用例
+- 293 个测试用例
 - 覆盖：单元测试 + 组件测试 + 集成测试
 
 #### 4.4.3 异步测试规范
@@ -2671,7 +2672,7 @@ Multi-Agent Engineering（多智能体工程）
    - 展示：`/arch/llmops`、`/arch/mlflow`、`/arch/monitoring` 页面
 
 4. **生产级基础设施** — Docker Compose 开发 + K3s 生产 + Istio 服务网格
-   - 代码：`docker-compose.yml`（12 容器）+ `infra/k8s/`（44 文件）+ `infra/k8s/40-app/istio/`
+   - 代码：`docker-compose.yml`（13 容器）+ `infra/k8s/`（42 文件）+ `infra/k8s/40-app/istio/`
    - 展示：`/arch/k8s`、`/arch/istio` 页面
 
 5. **自动化优化管线** — AutoResearch Prompt 优化 + QLoRA 微调端到端脚本
@@ -2685,15 +2686,15 @@ Multi-Agent Engineering（多智能体工程）
 | 维度 | 数据 |
 |------|------|
 | 开发时间 | 5 天（2026-04-18 ~ 2026-04-22） |
-| Python 文件 | 86 个，5818 行 |
-| TypeScript/TSX 文件 | 26 个，5503 行 |
-| 测试文件 | 37 个，74 测试用例 |
+| Python 文件 | 86 个，13385 行 |
+| TypeScript/TSX 文件 | 26 个，5631 行 |
+| 测试文件 | 37 个，293 测试用例 |
 | Commit 次数 | 94 次 |
-| Docker 容器 | 12 个 |
-| K8s 清单 | 44 个 |
+| Docker 容器 | 13 个 |
+| K8s 清单 | 42 个 |
 | 技术文章 | 8 篇，约 7800 行 |
 | 面试 Q&A | 10+ 对 |
-| API 端点 | 40+ 个 |
+| API 端点 | 29 个 |
 
 ### 8.4 常见追问与应对
 
@@ -2752,7 +2753,7 @@ Multi-Agent Engineering（多智能体工程）
 | 组件 | 文件 | 行数 | 复用场景 |
 |------|------|------|---------|
 | Docker Compose | `docker-compose.yml` | 306 | 多服务开发环境一键启动 |
-| K8s 清单 | `infra/k8s/` 44 文件 | - | 任何微服务 K8s 部署 |
+| K8s 清单 | `infra/k8s/` 42 文件 | - | 任何微服务 K8s 部署 |
 | Istio 配置 | `infra/k8s/40-app/istio/` 4 文件 | - | 服务网格、金丝雀发布 |
 | Vite 代理配置 | `frontend/vite.config.ts` | - | React + 后端分离开发 |
 | CI/CD 管线 | `.github/workflows/` | - | 自动化测试 + 构建 + 部署 |
@@ -2800,9 +2801,9 @@ Multi-Agent Engineering（多智能体工程）
 | QLoRA 微调脚本 | 已完成 | 100% | 4-bit 量化 + LoRA + MLflow 记录 |
 | Agent 决策 (LangGraph) | demo 数据路径 | 70% | StateGraph 代码已写，运行时走 demo fallback |
 | VLLMClient 接入 | 已完成 + 健康检查 | 100% | vLLM 推理 + Prometheus 指标 |
-| 前端实时展示 | 14 个页面已接入 | 90% | 5 个核心功能页 + 9 个基础设施展示页 |
+| 前端实时展示 | 15 个页面已接入 | 90% | 5 个核心功能页 + 10 个基础设施展示页 |
 | 前端图谱可视化 | 依赖已安装未使用 | 30% | react-force-graph-2d 已安装，未集成到页面 |
-| K3s 生产部署 | 基础设施就绪 | 80% | 44 个 K8s 清单 + Istio 配置，待集群验证 |
+| K3s 生产部署 | 基础设施就绪 | 80% | 42 个 K8s 清单 + Istio 配置，待集群验证 |
 | E2E 测试 | 无 | 0% | 只有单元测试和组件测试 |
 | 数据灌入脚本 | 手动灌入 | 40% | init_data.py 存在，seed_data.py 待完善 |
 | Audio ASR | mock 模式 | 30% | VLM 模式（Whisper）标注为 TODO |
@@ -2817,7 +2818,7 @@ Multi-Agent Engineering（多智能体工程）
 | 集成测试 | 4 | 9 | 端到端 API |
 | E2E 测试 | 0 | 0 | 用户流程 |
 
-**测试统计**：37 个测试文件，74 个测试用例，约 3435 行测试代码。
+**测试统计**：37 个测试文件，293 个测试用例，约 3435 行测试代码。
 
 ### 10.3 文档覆盖度
 
@@ -2863,7 +2864,7 @@ Multi-Agent Engineering（多智能体工程）
 - 发现并修复 Neo4j 中文 hazard 翻译问题
 
 **晚上**：
-- Docker Compose 12 容器配置
+- Docker Compose 13 容器配置
 - 修复端口冲突（K3s 容器占用 8000）
 - 修复 LangFuse v3 MinIO bucket 配置
 
@@ -3056,7 +3057,7 @@ frontend/src/
         monitoring.ts, llmops.ts, evals.ts, useMock.ts
 ```
 
-### 基础设施（44+ 文件）
+### 基础设施（42+ 文件）
 
 ```
 infra/
