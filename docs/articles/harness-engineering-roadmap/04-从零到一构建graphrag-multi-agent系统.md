@@ -308,6 +308,23 @@ python scripts/auto_prompt_optimize.py \
 - P50 延迟：目标 < 3 秒
 - 三路贡献均衡：每路 > 20%
 
+### 8.3 学习循环：向 Hermes Agent 借鉴
+
+[NousResearch Hermes Agent](https://github.com/nousresearch/hermes-agent) 提出的"自进化 Agent"模式值得借鉴。它的核心思想是：
+
+```
+用户交互 → Agent 执行 → 经验提取 → 技能注册 → 技能自优化
+    ↑                                          │
+    └──────────────── 下次会话自动注入 ←────────┘
+```
+
+在我们的 EHS 系统中，可以借鉴这个模式：
+
+1. **经验记录**：每次用户反馈检索结果"有用/无用"，记录为反馈数据
+2. **技能注册**：将成功的检索策略（如特定 hazard 的最优检索参数组合）保存为可复用技能
+3. **跨会话注入**：下次遇到类似场景时，自动注入之前学习的策略
+4. **持续优化**：配合 [Better-Harness](https://www.langchain.com/blog/better-harness-a-recipe-for-harness-hill-climbing-with-evals) 框架，用评估数据作为信号自动优化 Harness 参数
+
 ---
 
 ## 总结

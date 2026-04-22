@@ -58,6 +58,30 @@ OpenAI 做了一个实验：用 Codex Agent 在 5 个月内构建了一个 **百
 
 这说明什么？**当 Harness 设计得好，Agent 可以自主完成整个软件工程生命周期。**
 
+### 1.2b 社区共识：Agent = Model + Harness
+
+2026 年 2 月，LangChain 在《[Improving Deep Agents with Harness Engineering](https://www.langchain.com/blog/improving-deep-agents-with-harness-engineering)》中进一步形式化了这个公式：
+
+> **Agent = Model + Harness**
+
+LangChain 用这个公式做了一个实验：**不改变底层模型**，只优化 Harness（上下文管理、工具选择、自验证、Trace 分析），将他们的编码 Agent 从 Terminal Bench 2.0 的 Top 30 提升到 Top 5，分数从 52.8 提升到 66.5。
+
+**这个实验的启示**：同样的模型，不同的 Harness，产出差距巨大。与其追逐更强的模型，不如系统地工程化模型周围的结构。
+
+Reddit 社区 r/LocalLLaMA 的一篇热门讨论 ["It's all about the harness"](https://www.reddit.com/r/LocalLLaMA/comments/1scvo88/its_all_about_the_harness/) 也表达了同样的观点：社区正在从"让模型更聪明"转向"让 Harness 更可靠"。X/Twitter 上的 @CobusGreylingZA 总结得更直接：
+
+> "Harness Engineering 是决定 AI Agent 能否在生产中真正工作的缺失架构层。"
+
+### 1.2c 前沿研究：Meta-Harness 让 Harness 自己优化自己
+
+2026 年 3 月，斯坦福、MIT 和 KRAFTON 联合发表了 [Meta-Harness: End-to-End Optimization of Model Harnesses](https://arxiv.org/abs/2603.28052)，提出了一种全新的思路：**让 Agent 自动优化自己周围的 Harness 代码**。
+
+Meta-Harness 是一个 agentic outer-loop 系统，它让一个"元 Agent"搜索并优化围绕 LLM 的整个 Python 代码基础设施——不仅是 Prompt，还包括工具定义、验证逻辑、上下文管理策略。相比之前的文本优化器（如 DSPy），Meta-Harness 优化的是完整的 Harness 代码，速度快 10 倍，且收敛到更好的 Harness 配置。
+
+**知其所以然**：这篇论文的关键洞察是——Harness 本身的设计空间太大，人工试成本太高。把 Harness 设计变成一个可优化的搜索问题，用 Agent 自动探索，是 Harness Engineering 的自然进化方向。
+
+2026 年 4 月，LangChain 进一步发表了 [Better-Harness: A Recipe for Harness Hill-Climbing with Evals](https://www.langchain.com/blog/better-harness-a-recipe-for-harness-hill-climbing-with-evals)，提出 **"Evals are training data for agents"** 的实践方法：用评估数据作为信号，让 Deep Agent 自动迭代改进另一个 Agent 的 Harness。这与 Meta-Harness 的思路呼应，但更侧重工程实践而非学术研究。
+
 ### 1.3 三个阶段对比
 
 | 阶段 | 核心问题 | 工具 | 产出 | 局限性 |

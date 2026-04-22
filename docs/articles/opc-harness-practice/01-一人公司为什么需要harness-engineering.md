@@ -244,9 +244,12 @@ Harness Engineering 要构建的是一个**自主工作的系统**，不是对�
 - 三个跃迁：一个人 → 一个团队、手动 → 自动、项目制 → 产品化
 - 四个阶段：基础设施 → 单 Agent → Multi-Agent → 生产运维
 - 误区：ChatGPT 不够、Agent 不会取代你、并不复杂
+- **社区共识**：LangChain 在《Improving Deep Agents with Harness Engineering》中形式化了 `Agent = Model + Harness` 公式，通过优化 Harness（上下文管理、工具选择、自验证）将编码 Agent 从 Terminal Bench 2.0 的 Top 30 提升到 Top 5（52.8 → 66.5 分），证明同一模型不同 Harness 产出差距巨大
+- **前沿研究**：斯坦福/MIT/KRAFTON 的 Meta-Harness 论文（arXiv 2603.28052）提出了让 Agent 自动优化自身 Harness 代码的方法，比文本优化器快 10 倍；LangChain 的 Better-Harness 进一步提出 "Evals are training data for agents" 实践
+- **社区声音**：Reddit r/LocalLLaMA 的 "It's all about the harness" 讨论和 X/Twitter 上的 @CobusGreylingZA 总结都指向同一个结论——社区正在从"让模型更聪明"转向"让 Harness 更可靠"
 
 **下一篇预告**：工具链搭建 —— 从 0 到 1 构建 AI 自动化基础设施。手把手教你搭建所有必需的工具和服务。
 
 ---
 
-*本文是"一人公司 OPC 的 Harness Engineering 实战"系列第一篇。参考：[OpenAI Harness Engineering](https://openai.com/index/harness-engineering/)、[Martin Fowler Harness Engineering](https://martinfowler.com/articles/harness-engineering.html)、[Harness AI Velocity Paradox](https://www.harness.io/blog/overcoming-the-ai-velocity-paradox-in-security)。*
+*本文是"一人公司 OPC 的 Harness Engineering 实战"系列第一篇。参考：[OpenAI Harness Engineering](https://openai.com/index/harness-engineering/)、[Martin Fowler Harness Engineering](https://martinfowler.com/articles/harness-engineering.html)、[Harness AI Velocity Paradox](https://www.harness.io/blog/overcoming-the-ai-velocity-paradox-in-security)、[LangChain Improving Deep Agents](https://www.langchain.com/blog/improving-deep-agents-with-harness-engineering)、[Meta-Harness: End-to-End Optimization](https://arxiv.org/abs/2603.28052)、[LangChain Better-Harness](https://www.langchain.com/blog/better-harness-a-recipe-for-harness-hill-climbing-with-evals)、[Reddit: It's all about the harness](https://www.reddit.com/r/LocalLLaMA/comments/1scvo88/its_all_about_the_harness/)。*

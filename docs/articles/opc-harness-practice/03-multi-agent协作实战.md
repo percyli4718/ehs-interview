@@ -466,15 +466,86 @@ LangGraph 提供了三个关键能力：
 
 ---
 
-## 五、本篇总结
+## 六、扩展：Hermes Agent 与 Anthropic Managed Agents 的 Multi-Agent 模式
+
+除了上面用 LangGraph 自建的方式，还有两种生产级的 Multi-Agent 方案值得了解。
+
+### 6.1 Hermes Agent：自进化 Multi-Agent
+
+[NousResearch Hermes Agent](https://github.com/nousresearch/hermes-agent) 提出了独特的自进化范式：
+
+```
+用户交互 → Agent 执行 → 经验提取 → 技能注册
+    ↑                               │
+    │         ┌─────────────────────┘
+    │         ↓
+    │    技能自优化（DSPy + GEPA）
+    │         ↓
+    │    改进后的技能
+    └─────────┘
+```
+
+与传统 Multi-Agent 框架的区别：
+
+| 维度 | Hermes Agent | 传统框架（LangGraph/AutoGen） |
+|------|-------------|---------------------------|
+| 改进方式 | 自动学习循环 | 人工调参 |
+| 状态持久化 | 内建（会话搜索） | 外部数据库 |
+| 技能管理 | 自动创建 + 自优化 | 手动编写 |
+| 跨会话记忆 | FTS5 + LLM 总结 | 无 |
+
+**在一人公司中的应用**：项目交付流水线可以注册为技能，每次交付后记录反馈，下次类似项目自动注入之前学到的经验。
+
+### 6.2 Anthropic Claude Managed Agents：生产级托管
+
+2026 年 4 月 8 日，Anthropic 推出了 [Claude Managed Agents](https://www.linkedin.com/posts/arunachalam-k-7913871b7_claude-managed-agents-now-in-public-beta-activity-7447836560957308929-N4Dx) 公开测试版，提供：
+
+- **预构建 Agent Harness**：处理"感知 → 推理 → 行动 → 记忆"完整循环
+- **安全沙箱环境**：Agent 在隔离环境中运行
+- **内置 OAuth 和凭证保险箱**：安全凭证管理
+- **版本管理与 CI/CD**：Agent 配置版本化，支持灰度发布和回滚
+
+```python
+# 伪代码：Claude Managed Agents API
+from anthropic import Anthropic
+
+client = Anthropic()
+
+agent = client.beta.agents.create(
+    name="proposal-agent",
+    model="claude-sonnet-4-20260213",
+    system_prompt="你是资深方案顾问...",
+    tools=[search_documents, generate_report],
+    memory_enabled=True
+)
+
+run = client.beta.agents.runs.create(
+    agent_id=agent.id,
+    input="分析客户需求并生成方案...",
+    timeout_seconds=3600
+)
+```
+
+**选型建议**：
+
+| 方案 | 运维成本 | 数据安全 | 学习曲线 | 适合场景 |
+|------|---------|---------|---------|---------|
+| LangGraph 自建 | 高 | 完全本地 | 中 | 深度定制、数据敏感 |
+| Hermes Agent | 低（$5 VPS） | 本地 | 低 | 快速启动、自进化 |
+| Managed Agents | 零 | 经过 Anthropic | 低 | 零运维、快速验证 |
+
+---
+
+## 七、本篇总结
 
 - Multi-Agent 协作的核心是**分工 + 状态传递 + 循环验证**
 - LangGraph 提供了状态管理、条件分支、可视化三大能力
 - 模型分层策略可以降低成本 30%
 - 同一种架构模式可以复用于内容生产、代码开发、客户服务等多种场景
+- **扩展方案**：Hermes Agent 提供自进化 Multi-Agent 模式，Anthropic Claude Managed Agents 提供零运维生产级托管
 
 **下一篇预告**：长时间任务与生产级运维。让系统 7×24 自主运行，你只需要处理例外。
 
 ---
 
-*本文是"一人公司 OPC 的 Harness Engineering 实战"系列第三篇。参考：[Anthropic Harness Design](https://www.anthropic.com/engineering/harness-design-long-running-apps)、[LangGraph 文档](https://github.com/langchain-ai/langgraph)、[Martin Fowler Feedback Flywheel](https://martinfowler.com/articles/reduce-friction-ai/)。*
+*本文是"一人公司 OPC 的 Harness Engineering 实战"系列第三篇。参考：[Anthropic Harness Design](https://www.anthropic.com/engineering/harness-design-long-running-apps)、[LangGraph 文档](https://github.com/langchain-ai/langgraph)、[Martin Fowler Feedback Flywheel](https://martinfowler.com/articles/reduce-friction-ai/)、[NousResearch Hermes Agent](https://github.com/nousresearch/hermes-agent)、[Anthropic Claude Managed Agents](https://www.linkedin.com/posts/arunachalam-k-7913871b7_claude-managed-agents-now-in-public-beta-activity-7447836560957308929-N4Dx)。*

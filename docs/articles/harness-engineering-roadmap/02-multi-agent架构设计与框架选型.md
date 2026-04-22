@@ -130,21 +130,64 @@ ByteDance 开源的 [DeerFlow 2.0](https://github.com/bytedance/deer-flow) 在 2
 
 **适合场景**：研究性场景、需要人类深度参与的协作流程。
 
+### 1.4 NousResearch Hermes Agent：自进化 Multi-Agent
+
+[NousResearch Hermes Agent](https://github.com/nousresearch/hermes-agent)（2026 年 2 月发布，MIT 协议）提出了一个独特的范式：**自进化 AI Agent**。它不是单纯的 Multi-Agent 编排框架，而是一个内建学习循环的 Agent 系统。
+
+```
+用户交互 → Agent 执行 → 经验提取 → 技能注册
+    ↑                               │
+    │         ┌─────────────────────┘
+    │         ↓
+    │    技能自优化（DSPy + GEPA）
+    │         ↓
+    │    改进后的技能
+    └─────────┘
+```
+
+**核心特性**：
+
+| 特性 | 说明 |
+|------|------|
+| **学习循环** | 从经验中创建技能，在使用中自我改进 |
+| **技能系统** | 符合 [agentskills.io](https://agentskills.io) 开放标准 |
+| **持久记忆** | FTS5 全文搜索 + LLM 总结，跨会话回忆 |
+| **子 Agent 派发** | 生成隔离子 Agent 处理并行工作流 |
+| **多平台网关** | Telegram、Discord、Slack、WhatsApp、Signal |
+| **模型无关** | 支持 OpenRouter 200+ 模型，无供应商锁定 |
+| **Cron 调度** | 内置调度器，自然语言定义定时任务 |
+| **6 种终端后端** | 本地、Docker、SSH、Daytona、Singularity、Modal |
+
+**与其他框架的区别**：
+
+| 维度 | Hermes Agent | 传统框架 |
+|------|-------------|---------|
+| 改进方式 | 自动学习循环 | 人工调参 |
+| 状态持久化 | 内建（会话搜索） | 外部数据库 |
+| 技能管理 | 自动创建 + 自优化 | 手动编写 |
+| 部署 | $5 VPS 即可运行 | 通常需要云服务 |
+| 跨平台 | 多消息平台统一网关 | 单一接口 |
+
+**适合场景**：需要 Agent 持续学习、跨会话保持记忆、自改进技能的场景。
+
+**知其所以然**：Hermes Agent 的学习循环解决了一个根本问题——传统 Agent 每次对话都是"从零开始"。Hermes 把经验编码为可复用的技能文件，下次对话时自动注入，形成"越用越聪明"的正反馈。配合 ICLR 2026 Oral 的 [hermes-agent-self-evolution](https://github.com/NousResearch/hermes-agent) 项目（用 DSPy + GEPA 自动优化技能、Prompt 和 Agent 本身），这是目前开源社区中最接近"自进化 Agent"的实现。
+
 ---
 
 ## 二、架构对比与选型矩阵
 
-| 维度 | Anthropic 三 Agent | DeerFlow 2.0 | AutoGen | LangGraph |
-|------|-------------------|-------------|---------|-----------|
-| **核心模式** | 角色分工 | 分层并行 | 对话协作 | 状态图编排 |
-| **上下文管理** | 每个 Agent 独立 | 共享状态 + 局部上下文 | 消息历史 | Graph State |
-| **验证机制** | Evaluator 循环 | 顶层汇总 | 人类审批 | 自定义节点 |
-| **沙箱支持** | 无 | Docker 隔离 | 无 | 无 |
-| **长周期任务** | 支持（数小时） | 支持 | 有限 | 支持 |
-| **并行执行** | 有限（Generator 串行） | 原生支持 | 有限 | 支持 |
-| **学习曲线** | 低 | 中 | 高 | 中 |
-| **生产就绪** | 是 | 是 | 实验性 | 是 |
-| **GitHub Stars** | — | 快速增长 | 54,500+ | 8,200+ |
+| 维度 | Anthropic 三 Agent | DeerFlow 2.0 | AutoGen | LangGraph | Hermes Agent |
+|------|-------------------|-------------|---------|-----------|-------------|
+| **核心模式** | 角色分工 | 分层并行 | 对话协作 | 状态图编排 | 自进化 + 子 Agent |
+| **上下文管理** | 每个 Agent 独立 | 共享状态 + 局部上下文 | 消息历史 | Graph State | 技能注入 + 会话搜索 |
+| **验证机制** | Evaluator 循环 | 顶层汇总 | 人类审批 | 自定义节点 | 技能自优化 |
+| **沙箱支持** | 无 | Docker 隔离 | 无 | 无 | Docker/SSH/Modal |
+| **长周期任务** | 支持（数小时） | 支持 | 有限 | 支持 | 支持（Cron + 子 Agent） |
+| **并行执行** | 有限 | 原生支持 | 有限 | 支持 | 子 Agent 派发 |
+| **学习循环** | 无 | 无 | 无 | 无 | 内建 |
+| **学习曲线** | 低 | 中 | 高 | 中 | 低 |
+| **生产就绪** | 是 | 是 | 实验性 | 是 | 是 |
+| **GitHub Stars** | — | 快速增长 | 54,500+ | 8,200+ | 108,000+ |
 
 ### 选型决策树
 
@@ -363,17 +406,28 @@ print(result["test_result"])
 
 Pipeline 是单向的：A → B → C。Multi-Agent Harness 有**反馈回路**：C 不通过可以回到 B。这就是为什么它比 Pipeline 更适合不确定性的 AI 任务。
 
+### Q: 框架（Framework）、运行时（Runtime）和 Harness 有什么区别？
+
+LangChain CEO Harrison Chase 在 2026 年的一篇 [LinkedIn 文章](https://www.linkedin.com/posts/harrison-chase-961287118_agent-framework-vs-runtime-vs-harness-activity-7387885717261078529-_Mn_) 中做了区分：
+
+- **Framework**：构建 Agent 的工具（LangChain、AutoGen）。关注"怎么搭建"
+- **Runtime**：Agent 运行的环境。关注"在哪里跑"
+- **Harness**：控制 Agent 行为的结构（约束、验证、路由）。关注"怎么跑得好"
+
+三者的关系：Framework 搭建 Agent → Runtime 承载运行 → Harness 控制质量。**大多数生产环境问题出在 Harness 层，不在 Framework 层。**
+
 ---
 
 ## 六、本篇总结
 
 - Multi-Agent 的核心价值是**上下文隔离**和**评估者效应**
-- 三种典型架构：Anthropic 三 Agent（角色分工）、DeerFlow（分层并行）、AutoGen（对话协作）
+- 四种典型架构：Anthropic 三 Agent（角色分工）、DeerFlow（分层并行）、AutoGen（对话协作）、**Hermes Agent（自进化 + 子 Agent 派发）**
+- **框架 vs 运行时 vs Harness**：大多数生产问题出在 Harness 层
 - LangGraph 是最适合生产环境的多 Agent 编排框架
-- 选型取决于任务特征：长周期 → 三 Agent，并行 → DeerFlow，人类参与 → AutoGen，灵活编排 → LangGraph
+- 选型取决于任务特征：长周期 → 三 Agent，并行 → DeerFlow，人类参与 → AutoGen，灵活编排 → LangGraph，持续学习 → Hermes Agent
 
 **下一篇预告**：生产级部署与安全治理。我们会讨论如何把 Multi-Agent 系统部署到生产环境，包括安全策略、监控、降级、成本控制。
 
 ---
 
-*本文是"Harness Engineering：从小白到专家"系列第二篇。参考：[Anthropic Harness Design](https://www.anthropic.com/engineering/harness-design-long-running-apps)、[DeerFlow 2.0](https://github.com/bytedance/deer-flow)、[AutoGen](https://github.com/microsoft/autogen)、[LangGraph](https://github.com/langchain-ai/langgraph)。*
+*本文是"Harness Engineering：从小白到专家"系列第二篇。参考：[Anthropic Harness Design](https://www.anthropic.com/engineering/harness-design-long-running-apps)、[DeerFlow 2.0](https://github.com/bytedance/deer-flow)、[AutoGen](https://github.com/microsoft/autogen)、[LangGraph](https://github.com/langchain-ai/langgraph)、[NousResearch Hermes Agent](https://github.com/nousresearch/hermes-agent)、[Harrison Chase: Framework vs Runtime vs Harness](https://www.linkedin.com/posts/harrison-chase-961287118_agent-framework-vs-runtime-vs-harness-activity-7387885717261078529-_Mn_)。*
