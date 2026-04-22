@@ -286,7 +286,258 @@ while not task_complete:
 
 ---
 
-## 三、为什么 2026 年是 Harness Engineering 元年？
+## 三、四象限框架：什么是真正的 Harness vs 伪 Harness
+
+有了七大组件的概念，你可能有个疑问：**我怎么知道某个系统是真正的 Harness，还是披着 Harness 外衣的 Prompt 工程？**
+
+GitHub 项目 [sdd-riper-one-light](https://github.com/sdd-riper-one-light) 提供了一个实用的判别工具：**四象限框架**。
+
+### 3.1 两条坐标轴
+
+判断一个 Agent 架构的 Harness 成熟度，看两条轴：
+
+**轴一：执行流路由（Execution Flow Routing）**
+
+- **静态路由**：固定 pipeline，步骤 A → B → C 写死在代码里
+- **动态路由**：Agent 根据上下文自主决定下一步，有路由逻辑决定走向
+
+**轴二：状态管理（State Management）**
+
+- **隐式状态**：状态存在 LLM 的上下文窗口里，对话历史就是全部状态
+- **显式状态**：状态存在外部数据结构（TypedDict、数据库、状态机），LLM 只是状态的消费者和生产者
+
+两条轴组合出四个象限：
+
+```
+                    显式状态（外部状态机）
+                    │
+    象限 II          │        象限 IV
+    状态机无大脑      │        真正的 Harness
+    (状态外部化但     │        (动态路由 + 显式状态)
+     路由固定)       │        例: OpenAI Codex
+                    │               Anthropic Agent
+  ──────────────────┼──────────────────────
+                    │
+    象限 I           │        象限 III
+    伪 Harness       │        高级 Prompt 工程
+    (固定路由 +       │        (动态路由但状态
+     隐式状态)       │         在对话历史里)
+    例: 简单的        │        例: ReAct Agent
+     LangChain Chain │             DeerFlow
+                    │
+                    │
+                    隐式状态（LLM 上下文窗口）
+
+        静态路由 ←────────→ 动态路由
+```
+
+### 3.2 四个象限逐一拆解
+
+**象限 I：伪 Harness（固定路由 + 隐式状态）**
+
+这是最常见的"伪 Harness"。看起来有多个步骤、多个 Agent，但实际上：
+
+- 步骤 A 做完就把结果扔给步骤 B，中间没有状态传递
+- 如果步骤 B 失败了，系统不知道之前做了什么
+- 整个流程靠 LLM 的对话历史维持上下文
+
+```
+用户输入 → Agent1 → Agent2 → Agent3 → 输出
+            ↓         ↓         ↓
+          无状态    无状态    无状态
+```
+
+**为什么这是问题**：如果 Agent2 崩溃，Agent3 拿到的可能是不完整的数据。系统无法重试、无法回滚、无法审计。这和写一串 `if-else` 没有本质区别。
+
+**象限 II：状态机无大脑（固定路由 + 显式状态）**
+
+比象限 I 好，状态被外部化了，但路由是固定的：
+
+```
+State {
+  step: "analysis"
+  requirements: {...}
+  architecture: null
+}
+    ↓
+固定流程: analysis → design → review → done
+```
+
+**适用场景**：流水线作业，每一步的输入输出固定，不需要动态决策。比如 CI/CD pipeline。**局限性**：遇到意外情况不能自适应。
+
+**象限 III：高级 Prompt 工程（动态路由 + 隐式状态）**
+
+ReAct（Reasoning + Acting）模式是这个象限的典型：
+
+```python
+while not done:
+    thought = llm("What should I do next?")
+    action = llm.parse_thought(thought)
+    result = execute(action)
+    # 所有状态都在 LLM 的上下文窗口里
+```
+
+**优点**：灵活，能自主决策。**致命弱点**：状态在 LLM 上下文窗口里，窗口满了就丢了。服务重启了就全没了。无法做精确的状态回滚。
+
+**象限 IV：真正的 Harness（动态路由 + 显式状态）**
+
+这才是 Harness Engineering 的目标状态：
+
+```python
+class TaskState(TypedDict):
+    task: str
+    plan: List[Step]
+    current_step: int
+    results: Dict[str, Any]
+    status: str  # running / paused / completed / failed
+
+state = load_state(task_id)  # 从数据库加载
+while state["status"] == "running":
+    step = router.decide(state)  # 动态路由
+    result = execute(step)
+    state["results"][step.id] = result
+    state["current_step"] += 1
+    save_state(task_id, state)  # 持久化
+```
+
+**为什么这是真正的 Harness**：
+1. 路由逻辑在代码里（`router.decide`），不在 Prompt 里
+2. 状态在外部数据结构里（`TaskState`），不在 LLM 窗口里
+3. 每步完成后持久化，服务重启可以从检查点恢复
+4. 状态变化可审计、可回放、可回滚
+
+### 3.3 四个伪 Harness 反模式
+
+在评估一个 Agent 架构时，遇到以下模式说明它还在象限 I 或 III：
+
+| 反模式 | 表现 | 为什么不是真正的 Harness |
+|--------|------|------------------------|
+| **软约束（Soft Constraints）** | 只在 Prompt 里说"请不要..."，没有代码层面的强制限制 | LLM 可能忽略软约束。真正的 Harness 在代码层面强制拒绝危险操作 |
+| **军火库模式（Arsenal Pattern）** | 给 Agent 50 个工具，让它自己选 | 工具越多，LLM 选错的概率越大。真正的 Harness 按需授予最小工具集 |
+| **盲重试（Blind Retry）** | 失败了就重试，不做根因分析 | 同样的错误重试 10 次还是错。真正的 Harness 根据错误类型选择修复策略 |
+| **官僚模式（Bureaucracy）** | 过多的审查步骤，每个步骤都要 LLM 同意 | 延迟太高，成本太高。真正的 Harness 用自动化 Validator 替代 LLM 审查 |
+
+**知其所以然**：这四个反模式的共同根因是**把控制逻辑放在了 Prompt 里而不是代码里**。Harness Engineering 的核心原则是：控制逻辑（路由、权限、验证）必须在不确定的 LLM 之外，用确定性的代码实现。
+
+### 3.4 你的系统现在在哪个象限？
+
+判断方法很简单：**如果你的 Agent 服务重启了，它能从断点恢复吗？**
+
+- 不能 → 隐式状态（象限 I 或 III）
+- 能，但只能按固定流程恢复 → 象限 II
+- 能，且能根据当前状态自主决策下一步 → 象限 IV（真正的 Harness）
+
+---
+
+## 四、sdd-riper-one-light：三层契约锁住非确定性引擎
+
+理解了四象限框架后，来看一个具体的工程实现：[sdd-riper-one-light](https://github.com/sdd-riper-one-light) 项目提出的**三层契约设计**。
+
+### 4.1 SDD 与 Harness 的关系
+
+SDD（Spec-Driven Development，规格驱动开发）是一种**方法论**：先写规格，再写代码，用规格验证代码。
+
+Harness 是一种**架构**：在 LLM 外面包裹确定性控制层。
+
+两者结合就是：**用规格作为 LLM 的约束，用 Harness 执行规格的验证**。sdd-riper-one-light 的核心思想是 Contract by Design（契约式设计），在 Harness 中实现为三层契约：
+
+```
+前置断言（Pre-conditions） → LLM 执行 → 后置断言（Post-conditions）
+                                    ↕
+                              不变式（Invariants）持续守护
+```
+
+### 4.2 第一层：前置断言（Pre-conditions）
+
+**是什么**：在 LLM 执行任务之前，用代码检查输入是否满足要求。
+
+```python
+def validate_input(task: str, context: dict) -> None:
+    """前置断言：检查任务输入是否合法"""
+    assert len(task) > 0, "任务不能为空"
+    assert len(task) < 10000, "任务超出最大长度"
+    assert "api_key" not in str(context), "上下文包含敏感信息"
+    assert context.get("budget_tokens", 0) > 0, "token 预算必须大于 0"
+```
+
+**为什么需要**：如果输入就是错的，LLM 的输出一定不可靠。前置断言在 LLM 之前就拦住问题，避免浪费 token 和时间。
+
+**知其所以然**：这叫"Fail Fast"（快速失败）。在系统的最早可能位置发现错误，而不是让它传播到后面再处理。对于一个非确定性引擎，输入质量决定了输出质量的上限。
+
+### 4.3 第二层：后置断言（Post-conditions）
+
+**是什么**：在 LLM 执行任务之后，用代码验证输出是否符合规格。
+
+```python
+def validate_output(result: dict, spec: dict) -> None:
+    """后置断言：验证 LLM 输出是否符合规格"""
+    # 1. 格式校验
+    required_keys = ["status", "output", "token_usage"]
+    for key in required_keys:
+        assert key in result, f"输出缺少必需字段: {key}"
+
+    # 2. 业务规则校验
+    if spec.get("require_json_output"):
+        json.loads(result["output"])  # 必须是合法 JSON
+
+    # 3. 长度限制
+    assert len(result["output"]) < spec["max_output_length"], \
+        "输出超出最大长度"
+```
+
+**为什么需要**：LLM 的输出是不可信的，必须验证。后置断言把"Prompt 里的软约束"变成了"代码里的硬约束"。
+
+**知其所以然**：这叫"Defense in Depth"（纵深防御）。即使 LLM 产生了错误输出，后置断言也能在系统层面拦截，不会让错误数据污染下游。
+
+### 4.4 第三层：不变式（Invariants）
+
+**是什么**：在整个任务生命周期内始终维持的条件，不受 LLM 上下文滚动影响。
+
+```python
+class TaskInvariant:
+    """不变式：任务执行期间始终维持的条件"""
+
+    def __init__(self):
+        self.budget_used = 0
+        self.budget_total = 100000  # token 总预算
+        self.max_iterations = 10
+        self.current_iteration = 0
+        self.artifacts_created = set()  # 已创建的产物
+
+    def check(self) -> None:
+        """每次 LLM 调用后检查不变式"""
+        assert self.budget_used < self.budget_total, \
+            f"Token 预算超支: {self.budget_used}/{self.budget_total}"
+        assert self.current_iteration < self.max_iterations, \
+            f"超出最大迭代次数: {self.max_iterations}"
+        # 关键不变式：如果任务状态是 completed，必须有对应产物
+        if self.status == "completed":
+            assert len(self.artifacts_created) > 0, \
+                "任务完成但没有创建任何产物"
+```
+
+**为什么需要**：LLM 的上下文窗口会被"滚动"（Context Rolling），早期的对话历史会被压缩或丢弃。不变式存在外部代码里，不受上下文滚动影响。
+
+**知其所以然**：不变式是整个系统的安全底线。即使 LLM "忘记"了之前的决策，不变式仍然在代码层面强制执行全局约束。这就是为什么 Harness 比单纯的 Prompt 工程更可靠——**约束在代码里，不在 Prompt 里**。
+
+### 4.5 三层契约与六步 SOP 的关系
+
+sdd-riper-one-light 项目还定义了**六步标准 SOP 提示语**，每一步都对应着契约的保护：
+
+| SOP 步骤 | 对应契约 | 保护的失效模式 |
+|----------|---------|---------------|
+| 1. 理解对齐 | 前置断言 | LLM 误解任务意图 |
+| 2. 规格收敛 | 前置断言 | 需求不明确就开始执行 |
+| 3. 状态恢复 | 不变式 | 服务重启后状态丢失 |
+| 4. 检查点 | 不变式 | 长任务中途失败无法恢复 |
+| 5. 证据驱动 | 后置断言 | 输出没有经过验证就被接受 |
+| 6. 阶段切割 | 不变式 | 一个阶段的问题污染下一个阶段 |
+
+这六步 SOP 的详细提示语和实操细节，将在第三篇"生产级部署与安全治理"中展开。
+
+---
+
+## 五、为什么 2026 年是 Harness Engineering 元年？
 
 ### 3.1 行业数据
 
@@ -316,7 +567,7 @@ while not task_complete:
 
 ---
 
-## 四、入门练习：你的第一个 Harness
+## 六、入门练习：你的第一个 Harness
 
 不用复杂的东西。一个最简单的 Harness = 约束 + 工具 + 验证。
 
@@ -414,10 +665,13 @@ def test_read_file_path_traversal():
 
 ---
 
-## 五、本篇总结
+## 七、本篇总结
 
 - Harness Engineering 不是替代 Prompt Engineering，而是 **在它之上构建完整的执行环境**
 - 七大组件：上下文交付、工具接口、规划产物、权限控制、记忆管理、验证沙箱、Agent 循环
+- **四象限框架**：用两条轴（执行流路由 x 状态管理）判断 Harness 成熟度，只有动态路由 + 显式状态才是真正的 Harness
+- **三个伪 Harness 反模式**：软约束、军火库、盲重试、官僚模式，共同根因是把控制逻辑放在 Prompt 而非代码里
+- **三层契约设计**：前置断言（Fail Fast）、后置断言（纵深防御）、不变式（安全底线不受上下文滚动影响）
 - 2026 年是 Harness Engineering 元年，OpenAI、Anthropic、Martin Fowler 都在推动这个范式
 - 一个简单的 Harness = 约束 + 工具 + 验证
 
