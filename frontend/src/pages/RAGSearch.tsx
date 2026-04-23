@@ -227,7 +227,14 @@ const RAGSearch: React.FC = () => {
   if (loading) {
     return (
       <div className="max-w-4xl mx-auto">
-        <h2 className="text-2xl font-bold mb-4">GraphRAG 多模态检索</h2>
+        <div className="flex items-center gap-3 mb-4">
+          <h2 className="text-2xl font-bold">GraphRAG 多模态检索</h2>
+          {mockMode && (
+            <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded text-xs font-medium border border-amber-200">
+              演示模式
+            </span>
+          )}
+        </div>
         <div className="flex items-center justify-center py-20">
           <div className="text-center">
             <div className="animate-spin rounded-full h-10 w-10 border-4 border-blue-500 border-t-transparent mx-auto mb-3" />
@@ -242,7 +249,14 @@ const RAGSearch: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <h2 className="text-2xl font-bold mb-1">GraphRAG 多模态检索</h2>
+      <div className="flex items-center gap-3 mb-1">
+        <h2 className="text-2xl font-bold">GraphRAG 多模态检索</h2>
+        {mockMode && (
+          <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded text-xs font-medium border border-amber-200">
+            演示模式
+          </span>
+        )}
+      </div>
       <p className="text-gray-500 text-sm mb-6">支持文本、图片、视频、语音的智能检索</p>
 
       {error && (
@@ -423,6 +437,15 @@ const RAGSearch: React.FC = () => {
               className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
             />
             <span className="text-sm text-gray-700">启用多模态增强</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer ml-auto">
+            <input
+              type="checkbox"
+              checked={mockMode}
+              onChange={(e) => setMockMode(e.target.checked)}
+              className="rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+            />
+            <span className="text-sm text-amber-700 font-medium">演示模式</span>
           </label>
         </div>
 
