@@ -69,36 +69,55 @@ def _generate_resource_list(incident_type: str, incident_level: str) -> List[Dic
     - IV 级：基本响应
 
     Args:
-        incident_type: 事故类型
+        incident_type: 事故类型（支持英文码和中文名称）
         incident_level: 事故等级
 
     Returns:
         资源列表
     """
+    # 中文事故类型到英文码的映射
+    type_mapping = {
+        "火灾": "fire",
+        "电气火灾": "fire",
+        "气体泄漏": "gas_leak",
+        "化学品泄漏": "chemical",
+        "危化品泄漏": "chemical",
+        "设备故障": "equipment",
+        "电力故障": "power",
+        "水泄漏": "water",
+        "洪涝灾害": "water",
+        "有限空间中毒": "gas_leak",
+        "高处坠落": "equipment",
+        "特种设备事故": "equipment",
+    }
+
+    # 归一化为英文码
+    canonical_type = type_mapping.get(incident_type, incident_type)
+
     resources = []
 
     # 火灾资源配置
-    if incident_type == "fire":
+    if canonical_type == "fire":
         resources = _get_fire_resources(incident_level)
 
     # 气体泄漏资源配置
-    elif incident_type == "gas_leak":
+    elif canonical_type == "gas_leak":
         resources = _get_gas_leak_resources(incident_level)
 
     # 化学品泄漏资源配置
-    elif incident_type == "chemical":
+    elif canonical_type == "chemical":
         resources = _get_chemical_resources(incident_level)
 
     # 设备故障资源配置
-    elif incident_type == "equipment":
+    elif canonical_type == "equipment":
         resources = _get_equipment_resources(incident_level)
 
     # 电力故障资源配置
-    elif incident_type == "power":
+    elif canonical_type == "power":
         resources = _get_power_resources(incident_level)
 
     # 水泄漏资源配置
-    elif incident_type == "water":
+    elif canonical_type == "water":
         resources = _get_water_resources(incident_level)
 
     # 默认资源配置
@@ -280,7 +299,24 @@ def _generate_notifications(incident_type: str, incident_level: str) -> List[Dic
             {"department": "企业负责人", "method": "电话", "priority": "high"},
         ])
 
-    if incident_type == "chemical":
+    # 归一化为英文码（用于通知判断）
+    type_mapping_for_notification = {
+        "火灾": "fire",
+        "电气火灾": "fire",
+        "气体泄漏": "gas_leak",
+        "有限空间中毒": "gas_leak",
+        "化学品泄漏": "chemical",
+        "危化品泄漏": "chemical",
+        "设备故障": "equipment",
+        "高处坠落": "equipment",
+        "特种设备事故": "equipment",
+        "电力故障": "power",
+        "水泄漏": "water",
+        "洪涝灾害": "water",
+    }
+    canonical_type = type_mapping_for_notification.get(incident_type, incident_type)
+
+    if canonical_type == "chemical":
         notifications.append(
             {"department": "环保局", "method": "电话", "priority": "high"}
         )
