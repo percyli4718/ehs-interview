@@ -5,7 +5,6 @@
 
 ## 项目范围（优先级排序）
 1. **广汽集团 EHS 智能安保决策中台**（美的集团外派）- 当前进行中
-2. **OpenClaw 企业级 Agent 编排系统**（一人公司/顾问）- 暂缓
 
 ## 覆盖要求
 - 95% 覆盖每个项目的核心功能
@@ -101,5 +100,6 @@
 
 ## Available Skills
 /office-hours, /plan-ceo-review, /plan-eng-review, /plan-design-review, /design-consultation, /design-shotgun, /design-html, /review, /ship, /land-and-deploy, /canary, /benchmark, /browse, /qa, /qa-only, /design-review, /setup-browser-cookies, /setup-deploy, /retro, /investigate, /document-release, /codex, /cso, /autoplan, /pair-agent, /careful, /freeze, /guard, /unfreeze, /gstack-upgrade, /learn
+
 **回复规则**：使用中文回复，展示任务进展，提示
 **项目规则**：每个项目都是生产级别的项目，包括mvp等；
