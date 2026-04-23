@@ -92,6 +92,45 @@ public class RagController {
     }
 
     /**
+     * 多模态 RAG 检索接口
+     * 代理调用 Python AI 服务的 /api/rag/retrieve_multimodal
+     */
+    @PostMapping("/rag/retrieve_multimodal")
+    public ResponseEntity<Map<String, Object>> retrieveMultimodal(@RequestBody Map<String, Object> request) {
+        logger.info("收到多模态 RAG 检索请求：{}", request);
+
+        long startTime = System.nanoTime();
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> response = restClient.post()
+                    .uri("/api/rag/retrieve_multimodal")
+                    .body(request)
+                    .retrieve()
+                    .body(Map.class);
+
+            long latencyNs = System.nanoTime() - startTime;
+            ragLatencyTimer.record(latencyNs, java.util.concurrent.TimeUnit.NANOSECONDS);
+            Counter.builder("rag_requests_total")
+                    .tags("application", "ehs-java-backend", "status", "success")
+                    .register(meterRegistry).increment();
+
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            long latencyNs = System.nanoTime() - startTime;
+            ragLatencyTimer.record(latencyNs, java.util.concurrent.TimeUnit.NANOSECONDS);
+            Counter.builder("rag_requests_total")
+                    .tags("application", "ehs-java-backend", "status", "error")
+                    .register(meterRegistry).increment();
+            logger.error("多模态 RAG 检索失败", e);
+            return ResponseEntity.status(503)
+                    .body(Map.of(
+                            "error", "多模态检索失败：" + e.getMessage(),
+                            "documents", List.of()
+                    ));
+        }
+    }
+
+    /**
      * 知识检索接口
      * 支持 Elasticsearch + Milvus + Neo4j 三路召回
      */
