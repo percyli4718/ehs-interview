@@ -8,7 +8,7 @@ WORKDIR /app
 
 COPY package*.json ./
 # 使用淘宝 npm 镜像
-RUN npm ci --registry=https://registry.npmmirror.com
+RUN npm install --registry=https://registry.npmmirror.com
 
 COPY . .
 RUN npm run build

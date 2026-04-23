@@ -136,7 +136,6 @@ const ArchPrompts: React.FC = () => {
 
   const totalCount = prompts.length;
   const totalVersions = prompts.reduce((sum, p) => sum + p.total_versions, 0);
-  const avgQuality = 'N/A'; // Quality scores come from detail, not list
 
   return (
     <ArchLayout>
