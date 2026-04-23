@@ -40,6 +40,12 @@ class BGEReranker:
         self.model_name = model_name
         self._model: Optional[CrossEncoder] = None
 
+    def warmup(self) -> None:
+        """预热加载模型，避免首次请求时长时间等待。"""
+        logger.info(f"Warming up reranker model: {self.model_name}")
+        self._get_model()
+        logger.info(f"Reranker model loaded: {self.model_name}")
+
     def _get_model(self) -> CrossEncoder:
         """懒加载模型。
 

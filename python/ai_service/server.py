@@ -225,6 +225,12 @@ async def lifespan(app: FastAPI):
         neo4j_uri=os.getenv("NEO4J_URI", "bolt://localhost:7687"),
     )
 
+
+    # 预热 BGE reranker 模型（CPU 加载约 20s，避免首次请求超时）
+    try:
+        await asyncio.to_thread(app.state.graph_rag_service.bge_reranker.warmup)
+    except Exception as e:
+        logger.warning(f"Reranker warmup failed (will retry on first request): {e}")
     # 自动数据灌入（后台异步，不阻塞启动）
     try:
         await _check_and_seed_data()
