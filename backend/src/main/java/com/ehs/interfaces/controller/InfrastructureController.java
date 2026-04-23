@@ -136,51 +136,65 @@ public class InfrastructureController {
         ));
     }
 
-    @GetMapping("/infra/monitoring")
+        @GetMapping("/infra/monitoring")
     public ResponseEntity<Map<String, Object>> monitoringStatus() {
-        List<Map<String, Object>> metricPoints = List.of(
-                Map.of("timestamp", System.currentTimeMillis() - 3600000, "value", 0.234),
-                Map.of("timestamp", System.currentTimeMillis() - 3000000, "value", 0.245),
-                Map.of("timestamp", System.currentTimeMillis() - 2400000, "value", 0.198),
-                Map.of("timestamp", System.currentTimeMillis() - 1800000, "value", 0.312),
-                Map.of("timestamp", System.currentTimeMillis() - 1200000, "value", 0.267),
-                Map.of("timestamp", System.currentTimeMillis() - 600000, "value", 0.189),
-                Map.of("timestamp", System.currentTimeMillis(), "value", 0.221)
-        );
+        long now = System.currentTimeMillis();
+
+        // Generate time series — 60 points (1h)
+        java.util.function.Function<Double, List<Map<String, Object>>> genSeries = (base) -> {
+            double b = (double) base;
+            List<Map<String, Object>> points = new ArrayList<>();
+            for (int i = 0; i < 60; i++) {
+                points.add(Map.of(
+                    "time", java.time.LocalTime.now().minusMinutes(60 - i).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+                    "value", b + (Math.random() - 0.5) * b * 0.3
+                ));
+            }
+            return points;
+        };
+
+        java.util.function.Function<Double, List<Map<String, Object>>> gen24 = (base) -> {
+            double b = (double) base;
+            List<Map<String, Object>> points = new ArrayList<>();
+            for (int i = 0; i < 24; i++) {
+                points.add(Map.of(
+                    "time", java.time.LocalTime.now().minusHours(24 - i).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+                    "value", b + (Math.random() - 0.5) * b * 0.2
+                ));
+            }
+            return points;
+        };
+
         return ResponseEntity.ok(Map.of(
-                "javaMetrics", Map.of("request_latency", metricPoints, "memory_usage", List.of(
-                        Map.of("timestamp", System.currentTimeMillis() - 3600000, "value", 280.0),
-                        Map.of("timestamp", System.currentTimeMillis() - 1800000, "value", 305.0),
-                        Map.of("timestamp", System.currentTimeMillis(), "value", 312.0)
-                )),
-                "aiMetrics", Map.of("rag_latency", metricPoints, "llm_calls", List.of(
-                        Map.of("timestamp", System.currentTimeMillis() - 3600000, "value", 12.0),
-                        Map.of("timestamp", System.currentTimeMillis() - 1800000, "value", 18.0),
-                        Map.of("timestamp", System.currentTimeMillis(), "value", 15.0)
-                )),
-                "vectorDbMetrics", Map.of("milvus_qps", List.of(
-                        Map.of("timestamp", System.currentTimeMillis() - 3600000, "value", 45.0),
-                        Map.of("timestamp", System.currentTimeMillis() - 1800000, "value", 52.0),
-                        Map.of("timestamp", System.currentTimeMillis(), "value", 48.0)
-                )),
-                "istioMetrics", Map.of("error_rate", List.of(
-                        Map.of("timestamp", System.currentTimeMillis() - 3600000, "value", 0.01),
-                        Map.of("timestamp", System.currentTimeMillis() - 1800000, "value", 0.005),
-                        Map.of("timestamp", System.currentTimeMillis(), "value", 0.008)
-                )),
-                "ragasMetrics", Map.of("faithfulness", List.of(
-                        Map.of("timestamp", System.currentTimeMillis() - 86400000, "value", 0.82),
-                        Map.of("timestamp", System.currentTimeMillis() - 43200000, "value", 0.85),
-                        Map.of("timestamp", System.currentTimeMillis(), "value", 0.87)
-                )),
+                "javaMetrics", Map.of(
+                    "qps", genSeries.apply(250.0),
+                    "httpLatencyP99", genSeries.apply(180.0)
+                ),
+                "aiMetrics", Map.of(
+                    "ragLatency", genSeries.apply(2500.0)
+                ),
+                "vectorDbMetrics", Map.of(
+                    "milvusQps", gen24.apply(120.0)
+                ),
+                "istioMetrics", Map.of(
+                    "successRate", genSeries.apply(99.2)
+                ),
+                "ragasMetrics", Map.of(
+                    "faithfulness", gen24.apply(0.82),
+                    "contextRecall", gen24.apply(0.75),
+                    "contextPrecision", gen24.apply(0.78),
+                    "answerRelevance", gen24.apply(0.85)
+                ),
                 "alerts", List.of(
-                        Map.of("severity", "warning", "message", "RAG P99 latency > 60s", "time", "2h ago", "resolved", true)
+                    Map.of("id", "1", "severity", "warning", "message", "RAG P99 latency > 60s", "time", "2h ago", "resolved", true),
+                    Map.of("id", "2", "severity", "critical", "message", "High 5xx error rate", "time", "3h ago", "resolved", false),
+                    Map.of("id", "3", "severity", "info", "message", "Milvus memory pressure", "time", "1h ago", "resolved", false)
                 ),
                 "alertRules", List.of(
-                        Map.of("name", "HighRagLatency", "condition", "P99 > 60s", "severity", "warning"),
-                        Map.of("name", "High5xxErrorRate", "condition", "Rate > 5%", "severity", "critical"),
-                        Map.of("name", "LLMFaithfulnessLow", "condition", "Score < 0.7", "severity", "warning"),
-                        Map.of("name", "JavaPodFrequentRestarts", "condition", "Restarts > 3 in 1h", "severity", "critical")
+                    Map.of("name", "HighRagLatency", "condition", "P99 > 60s", "severity", "warning"),
+                    Map.of("name", "High5xxErrorRate", "condition", "Rate > 5%", "severity", "critical"),
+                    Map.of("name", "LLMFaithfulnessLow", "condition", "Score < 0.7", "severity", "warning"),
+                    Map.of("name", "JavaPodFrequentRestarts", "condition", "Restarts > 3 in 1h", "severity", "critical")
                 )
         ));
     }
@@ -243,9 +257,9 @@ public class InfrastructureController {
     public ResponseEntity<Map<String, Object>> llmopsStatus() {
         return ResponseEntity.ok(Map.of(
                 "traces", List.of(
-                        Map.of("id", "trace-001", "name", "fire_emergency_retrieval", "latency_ms", 2161, "tokens", 1247, "model", "Qwen2.5-7B", "timestamp", "2026-04-23T10:06:21Z", "status", "completed"),
-                        Map.of("id", "trace-002", "name", "agent_decide_chemical", "latency_ms", 3420, "tokens", 2156, "model", "Qwen2.5-7B", "timestamp", "2026-04-23T09:44:14Z", "status", "completed"),
-                        Map.of("id", "trace-003", "name", "multimodal_retrieve", "latency_ms", 5890, "tokens", 892, "model", "Qwen2.5-7B", "timestamp", "2026-04-22T15:32:01Z", "status", "completed")
+                        Map.of("id", "trace-001", "name", "fire_emergency_retrieval", "type", "rag", "latency_ms", 2161, "endTime", 2161, "tokens", 1247, "model", "Qwen2.5-7B", "timestamp", "2026-04-23T10:06:21Z", "status", "success"),
+                        Map.of("id", "trace-002", "name", "agent_decide_chemical", "type", "chain", "latency_ms", 3420, "endTime", 3420, "tokens", 2156, "model", "Qwen2.5-7B", "timestamp", "2026-04-23T09:44:14Z", "status", "success"),
+                        Map.of("id", "trace-003", "name", "multimodal_retrieve", "type", "embedding", "latency_ms", 5890, "endTime", 5890, "tokens", 892, "model", "Qwen2.5-7B", "timestamp", "2026-04-22T15:32:01Z", "status", "success")
                 ),
                 "experiments", List.of(
                         Map.of("id", "exp-001", "name", "prompt_optimization_round_1", "faithfulness", 0.87, "context_recall", 0.82, "answer_relevance", 0.91, "status", "completed"),
@@ -352,152 +366,6 @@ public class InfrastructureController {
     @PostMapping("/prompts/{promptId}/render")
     public ResponseEntity<Map<String, String>> renderPrompt(@PathVariable String promptId, @RequestBody Map<String, Object> variables) {
         return ResponseEntity.ok(Map.of("rendered", "渲染结果 - Prompt: " + promptId + ", Variables: " + variables));
-    }
-
-    // ─── Agent 决策代理 (代理到 Python AI 服务) ─────────────
-
-    @PostMapping("/agent/decide")
-    public ResponseEntity<Map<String, Object>> agentDecide(@RequestBody Map<String, Object> request) {
-        try {
-            Object response = restClient.post()
-                    .uri("/api/agent/decide")
-                    .body(request)
-                    .retrieve()
-                    .body(Object.class);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> result = (Map<String, Object>) response;
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            logger.warn("AI service agent/decide unavailable, returning fallback: {}", e.getMessage());
-            return ResponseEntity.ok(fallbackAgentDecide(
-                    (String) request.getOrDefault("incident_type", "fire"),
-                    (String) request.getOrDefault("incident_level", "IV")
-            ));
-        }
-    }
-
-    @GetMapping("/agent/status/{sessionId}")
-    public ResponseEntity<Map<String, Object>> agentStatus(@PathVariable String sessionId) {
-        return ResponseEntity.ok(Map.of(
-                "session_id", sessionId,
-                "status", "completed",
-                "message", "Agent 决策已完成"
-        ));
-    }
-
-    // ─── 场景列表代理 (代理到 Python AI 服务) ─────────────
-
-    @GetMapping("/scenarios")
-    public ResponseEntity<Map<String, Object>> listScenarios() {
-        try {
-            Object response = restClient.get()
-                    .uri("/api/scenarios")
-                    .retrieve()
-                    .body(Object.class);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> result = (Map<String, Object>) response;
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            logger.warn("AI service scenarios unavailable, returning static data: {}", e.getMessage());
-            return ResponseEntity.ok(Map.of(
-                    "scenarios", List.of(
-                            Map.of("id", "fire-001", "name", "仓库火灾", "type", "fire", "description", "某仓库发生锂电池火灾，温度急剧上升，烟雾浓度超标"),
-                            Map.of("id", "gas-001", "name", "工厂气体泄漏", "type", "gas_leak", "description", "化工厂发生气体泄漏，气体浓度超过安全阈值"),
-                            Map.of("id", "chemical-001", "name", "实验室化学品泄漏", "type", "chemical", "description", "实验室发生强酸泄漏，需要紧急处置"),
-                            Map.of("id", "equipment-001", "name", "电力设备故障", "type", "equipment", "description", "变电站设备过载，温度异常升高")
-                    )
-            ));
-        }
-    }
-
-    @GetMapping("/scenarios/{scenarioId}")
-    public ResponseEntity<Map<String, Object>> getScenario(@PathVariable String scenarioId) {
-        try {
-            Object response = restClient.get()
-                    .uri("/api/scenarios/" + scenarioId)
-                    .retrieve()
-                    .body(Object.class);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> result = (Map<String, Object>) response;
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            logger.warn("AI service scenario unavailable for {}, returning static: {}", scenarioId, e.getMessage());
-            return ResponseEntity.ok(Map.of(
-                    "scenario_id", scenarioId,
-                    "scenario_name", "默认场景",
-                    "incident_type", "fire",
-                    "incident_level", "II",
-                    "description", "默认火灾场景"
-            ));
-        }
-    }
-
-    @PostMapping("/scenarios/random")
-    public ResponseEntity<Map<String, Object>> randomScenario() {
-        try {
-            Object response = restClient.post()
-                    .uri("/api/scenarios/random")
-                    .retrieve()
-                    .body(Object.class);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> result = (Map<String, Object>) response;
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            logger.warn("AI service random scenario unavailable: {}", e.getMessage());
-            return ResponseEntity.ok(Map.of(
-                    "scenario_id", "random-001",
-                    "scenario_name", "随机火灾",
-                    "incident_type", "fire",
-                    "incident_level", "III"
-            ));
-        }
-    }
-
-    // ─── RAG 多模态检索代理 (代理到 Python AI 服务) ─────────────
-
-    @PostMapping("/rag/retrieve_multimodal")
-    public ResponseEntity<Map<String, Object>> ragRetrieveMultimodal(@RequestBody Map<String, Object> request) {
-        try {
-            // Use a separate RestClient with longer timeout for retrieval
-            RestClient ragClient = RestClient.builder()
-                    .baseUrl(AI_SERVICE_URL)
-                    .build();
-            Object response = ragClient.post()
-                    .uri("/api/rag/retrieve_multimodal")
-                    .body(request)
-                    .retrieve()
-                    .body(Object.class);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> result = (Map<String, Object>) response;
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            logger.warn("AI service rag/retrieve_multimodal unavailable: {}", e.getMessage());
-            return ResponseEntity.ok(Map.of(
-                    "documents", List.of(
-                            Map.of("id", "fallback-doc-1", "content", "仓库火灾应急预案：发现火情后立即启动报警系统，疏散所有人员至安全集合点", "score", 0.85, "source", "es", "multimodal_context", null),
-                            Map.of("id", "fallback-doc-2", "content", "应急响应流程：1.报警 2.疏散 3.初期灭火 4.等待消防队 5.事后评估", "score", 0.72, "source", "milvus", "multimodal_context", null)
-                    ),
-                    "multimodal_summary", "多模态服务暂时不可用，返回基础检索结果",
-                    "latency_ms", 120.5,
-                    "total", 2
-            ));
-        }
-    }
-
-    // ─── Health 代理 ─────────────────────────────────────────
-
-    @GetMapping("/health")
-    public ResponseEntity<Map<String, Object>> healthCheck() {
-        return ResponseEntity.ok(Map.of(
-                "status", "degraded",
-                "version", "0.2.0",
-                "platform", "EHS 智能安保决策中台",
-                "services", Map.of(
-                        "java-backend", "healthy",
-                        "ai-service", "check /ai/health",
-                        "frontend", "healthy"
-                )
-        ));
     }
 
     // ─── Fallback 数据 ─────────────────────────────────────────
