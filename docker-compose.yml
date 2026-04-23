@@ -221,6 +221,42 @@ services:
       postgres:
         condition: service_healthy
 
+  # ============ 推理层 ============
+
+  # vLLM 推理服务 (需要 GPU，面试演示时可注释掉)
+  # 本地无 GPU 时，ai-service 会使用 DashScope VLM 作为 fallback
+  vllm-service:
+    image: vllm/vllm-openai:v0.6.5
+    container_name: ehs-vllm
+    ports:
+      - "8002:8000"  # OpenAI 兼容 API
+    environment:
+      - HUGGING_FACE_HUB_TOKEN=${HF_TOKEN:-}
+      - HF_ENDPOINT=https://hf-mirror.com
+    volumes:
+      - /data/models:/root/.cache/huggingface
+      - /data/hf-cache:/tmp/hf-cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    command: >
+      --model Qwen/Qwen2.5-7B-Instruct
+      --max-model-len 2048
+      --gpu-memory-utilization 0.85
+      --max-num-seqs 64
+      --dtype auto
+      --enforce-eager
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
   # ============ 应用层 ============
 
   # Python AI 服务（复用已有 6GB 构建镜像，含 PyTorch + CUDA）
@@ -244,6 +280,12 @@ services:
       - VLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
       - VLM_API_KEY=sk-9a5f733f003f489586d6e59f0cf7065a
       - VLM_MODEL=qwen3.5-omni-plus-2026-03-15
+      # vLLM 推理服务 (可选，无 GPU 时自动跳过)
+      - VLLM_BASE_URL=http://vllm-service:8000/v1
+      - VLLM_MODEL=Qwen/Qwen2.5-7B-Instruct
+      - VLLM_API_KEY=empty
+      - VLLM_MAX_TOKENS=2048
+      - VLLM_TEMPERATURE=0.7
     volumes:
       - /data/pip-cache:/root/.cache/pip
       - /data/models:/models
