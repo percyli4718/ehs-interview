@@ -78,6 +78,120 @@ from .multimodal.image_captioner import MultimodalContext
 from .prompts.registry import PromptRegistry
 
 
+# ──────────────────────────────────────────────────────────────
+# Auto data seeding on startup
+# ──────────────────────────────────────────────────────────────
+
+async def _check_and_seed_data():
+    """检查数据存储是否已有数据，如为空则自动灌入。"""
+    logger.info("Checking data seeding status...")
+
+    es_url = os.getenv("ES_URL", "http://localhost:9200")
+    milvus_uri = os.getenv("MILVUS_URI", "http://localhost:19530")
+    neo4j_uri = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+    neo4j_password = os.getenv("NEO4J_PASSWORD", "ehs123456")
+
+    has_data = False
+
+    # Check Elasticsearch
+    try:
+        try:
+            from elasticsearch import AsyncElasticsearch
+            es = AsyncElasticsearch(es_url, request_timeout=10)
+            if await es.ping():
+                if await es.indices.exists(index="ehs_documents"):
+                    count = await es.count(index="ehs_documents")
+                    if count.get("count", 0) > 0:
+                        has_data = True
+                        logger.info(f"ES: {count['count']} documents already exist")
+            await es.close()
+        except ImportError:
+            logger.warning("elasticsearch package not available, skipping ES check")
+    except Exception as e:
+        logger.warning(f"ES data check failed: {e}")
+
+    # Check Milvus
+    if not has_data:
+        try:
+            from pymilvus import MilvusClient
+            client = MilvusClient(milvus_uri, timeout=10)
+            if "ehs_vectors" in client.list_collections():
+                count = client.query(collection_name="ehs_vectors", filter="", output_fields=["count(*)"])
+                if count and count[0].get("count(*)", 0) > 0:
+                    has_data = True
+                    logger.info(f"Milvus: {count[0]['count(*)']} vectors already exist")
+            client.close()
+        except Exception as e:
+            logger.warning(f"Milvus data check failed: {e}")
+
+    # Check Neo4j
+    if not has_data:
+        try:
+            try:
+                from neo4j import AsyncGraphDatabase
+                driver = AsyncGraphDatabase.driver(neo4j_uri, auth=("neo4j", neo4j_password))
+                await driver.verify_connectivity()
+                async with driver.session() as session:
+                    result = await session.run("MATCH (n) RETURN count(n) AS cnt")
+                    record = await result.single()
+                    if record and record["cnt"] > 0:
+                        has_data = True
+                        logger.info(f"Neo4j: {record['cnt']} nodes already exist")
+                await driver.close()
+            except ImportError:
+                from neo4j import GraphDatabase
+                driver = GraphDatabase.driver(neo4j_uri, auth=("neo4j", neo4j_password))
+                with driver.session() as session:
+                    record = session.run("MATCH (n) RETURN count(n) AS cnt").single()
+                    if record and record["cnt"] > 0:
+                        has_data = True
+                        logger.info(f"Neo4j: {record['cnt']} nodes already exist")
+                driver.close()
+        except Exception as e:
+            logger.warning(f"Neo4j data check failed: {e}")
+
+    if has_data:
+        logger.info("Data already seeded — skipping auto-seed")
+        return
+
+    # No data found — seed in background to not block startup
+    logger.info("No data found, seeding data in background...")
+
+    async def _run_seed_in_background():
+        """Run both seed scripts in a subprocess to avoid blocking."""
+        scripts_dir = os.path.join(os.path.dirname(__file__), "..", "scripts")
+        env = os.environ.copy()
+        env["ES_URL"] = es_url
+        env["MILVUS_URI"] = milvus_uri
+        env["NEO4J_URI"] = neo4j_uri
+        env["NEO4J_PASSWORD"] = neo4j_password
+        env["PYTHONPATH"] = os.path.join(os.path.dirname(__file__), "..")
+
+        for script_name, label in [("seed_data.py", "base data"), ("seed_graphrag_data.py", "GraphRAG data")]:
+            script_path = os.path.join(scripts_dir, script_name)
+            if not os.path.exists(script_path):
+                logger.warning(f"Seed script not found: {script_path}")
+                continue
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    "python3", script_path,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    env=env,
+                )
+                stdout, stderr = await proc.communicate()
+                if proc.returncode == 0:
+                    logger.info(f"Seeded {label} successfully")
+                else:
+                    logger.warning(f"Seeding {label} failed (exit code {proc.returncode}): {stderr.decode(errors='replace')}")
+            except Exception as e:
+                logger.warning(f"Seeding {label} failed: {e}")
+
+        logger.info("Data seeding complete")
+
+    asyncio.create_task(_run_seed_in_background())
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
@@ -110,6 +224,13 @@ async def lifespan(app: FastAPI):
         milvus_uri=os.getenv("MILVUS_URI", "http://localhost:19530"),
         neo4j_uri=os.getenv("NEO4J_URI", "bolt://localhost:7687"),
     )
+
+    # 自动数据灌入（后台异步，不阻塞启动）
+    try:
+        await _check_and_seed_data()
+    except Exception as e:
+        logger.warning(f"Auto-seed check failed: {e}")
+
     # 初始化 LangFuse (LLMOps Tracing)
     if LANGFUSE_AVAILABLE and langfuse_config.enabled:
         app.state.langfuse = Langfuse(
