@@ -108,6 +108,22 @@ EHS_DOCUMENTS = [
         "keywords": ["环境保护", "污染", "废水", "废气", "固废", "噪声"],
         "metadata": {"source": "生态环境部", "version": "2024-v2", "priority": "medium"},
     },
+    {
+        "id": "ehs-doc-011",
+        "title": "电力设备故障应急预案",
+        "content": "电力设备故障应急预案：为快速有效地处置厂区电力设备故障事故，保障人员安全和生产连续性，制定本预案。适用范围包括变压器故障、配电柜短路、电缆起火、UPS 失效等场景。应急响应流程：立即切断故障电源、启动备用电源、设置警戒区域、排查故障原因、抢修恢复供电、记录事故报告。故障等级按影响范围分为四级：局部照明失效、单栋楼停电、多栋楼停电、全厂停电。",
+        "category": "电力安全",
+        "keywords": ["电力故障", "电气火灾", "停电", "变压器", "配电柜", "应急电源", "电缆"],
+        "metadata": {"source": "企业内部", "version": "2024-v2", "priority": "critical"},
+    },
+    {
+        "id": "ehs-doc-012",
+        "title": "电气安全操作规程",
+        "content": "电气安全操作规程：为规范电气设备操作行为，防止触电和电气火灾事故，制定本规程。操作人员必须持有电工操作证，作业前检查绝缘工具和防护装备，严禁带电作业，停送电必须执行操作票制度。配电室应当配备绝缘垫、灭火器（二氧化碳或干粉）、应急照明。高压设备周围设置安全围栏和警示标识。",
+        "category": "电力安全",
+        "keywords": ["电气安全", "操作规程", "绝缘", "配电室", "触电", "停电检修"],
+        "metadata": {"source": "安监总局", "version": "2024-v1", "priority": "high"},
+    },
 ]
 
 # ──────────────────────────────────────────────────────────────
@@ -120,6 +136,7 @@ NEO4j_HAZARDS = [
     {"name": "有限空间中毒", "description": "有限空间内有毒有害气体中毒", "severity": "critical", "doc_ids": ["ehs-doc-007"]},
     {"name": "高处坠落", "description": "高处作业坠落事故", "severity": "high", "doc_ids": ["ehs-doc-008"]},
     {"name": "洪涝灾害", "description": "暴雨引发的洪涝灾害", "severity": "medium", "doc_ids": ["ehs-doc-009"]},
+    {"name": "电气火灾", "description": "电力设备故障引发的电气火灾事故", "severity": "critical", "doc_ids": ["ehs-doc-011", "ehs-doc-012"]},
 ]
 
 NEO4J_RELATIONS = [
@@ -153,6 +170,16 @@ NEO4J_RELATIONS = [
     ("洪涝灾害", "MITIGATES", "排水泵", "Equipment", {"description": "应急排水泵", "quantity": "5台"}),
     ("洪涝灾害", "MITIGATES", "防汛物资", "Equipment", {"description": "防汛沙袋、挡水板", "quantity": "200套"}),
     ("洪涝灾害", "MITIGATES", "防汛应急预案", "Plan", {"description": "防汛防台应急预案", "level": "三级"}),
+
+    ("电气火灾", "MITIGATES", "绝缘工具", "Equipment", {"description": "绝缘手套、绝缘靴、绝缘棒", "quantity": "20套"}),
+    ("电气火灾", "MITIGATES", "二氧化碳灭火器", "Equipment", {"description": "适用于电气火灾的CO2灭火器", "quantity": "30瓶"}),
+    ("电气火灾", "MITIGATES", "备用发电机", "Equipment", {"description": "柴油备用发电机，功率500kW", "capacity": "全厂"}),
+    ("电气火灾", "MITIGATES", "电力设备故障应急预案", "Plan", {"description": "电力设备故障应急响应预案", "level": "一级"}),
+    ("电气火灾", "PROTECTS_AGAINST", "B栋电力设备间", "EvacuationRoute", {"description": "电力设备间安全疏散通道", "capacity": "50人"}),
+    ("电气火灾", "RESPONDS_TO", "电气工程师", "Person", {"name": "陈刚", "role": "电气安全负责人", "phone": "13800004567"}),
+    ("电气火灾", "RESPONDS_TO", "配电室值班员", "Person", {"name": "吴磊", "role": "配电室值班员", "phone": "13800008901"}),
+    ("电气火灾", "HAS_RISK", "C栋配电室", "Location", {"building": "C栋", "area": "配电室"}),
+    ("电气火灾", "HAS_RISK", "变压器区域", "Location", {"building": "厂区外围", "area": "变压器站"}),
 ]
 
 

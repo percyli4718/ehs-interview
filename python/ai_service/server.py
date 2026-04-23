@@ -998,12 +998,14 @@ async def agent_decide(request: DecisionRequest):
         incident_type = scenario.incident_type
         incident_level = scenario.incident_level
     else:
+        incident_type = request.incident_type or "fire"
+        incident_level = request.incident_level or "IV"
         initial_context = {
             "sensor_data": request.sensor_data or {"temperature": 25, "smoke": 0, "gas": 0},
             "location": request.location or {"x": 0, "y": 0},
+            "incident_type": incident_type,
+            "incident_level": incident_level,
         }
-        incident_type = request.incident_type or "fire"
-        incident_level = request.incident_level or "IV"
 
     initial_state: AgentState = {
         "task_id": f"task-{datetime.now().strftime('%Y%m%d%H%M%S')}",
@@ -1020,7 +1022,7 @@ async def agent_decide(request: DecisionRequest):
         workflow = create_four_level_agent_workflow()
         result = await asyncio.wait_for(
             asyncio.to_thread(workflow.invoke, initial_state),
-            timeout=10.0
+            timeout=180.0  # 首次调用需加载 embedding 模型（约 50 秒），留足余量
         )
 
         # Record Prometheus metrics

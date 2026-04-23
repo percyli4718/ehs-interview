@@ -3,7 +3,7 @@
 传感器数据分析、事故类型识别、事故等级评估
 """
 import logging
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from enum import Enum
 from .state import AgentState, TaskState
 
@@ -47,28 +47,41 @@ def risk_perception_node(state: AgentState) -> AgentState:
     context = state.get("context", {})
     sensor_data = context.get("sensor_data", {})
 
-    # 事故类型识别
-    incident_type = _identify_incident_type(sensor_data)
+    # 如果上下文中已有明确指定的 incident_type（用户输入），优先使用
+    existing_type = context.get("incident_type", "")
+    existing_level = context.get("incident_level", "")
 
-    # 事故等级评估
-    incident_level = _assess_incident_level(sensor_data, incident_type)
+    if existing_type and existing_type not in ("fire", "gas_leak", "equipment", "chemical", "power", "water"):
+        # 用户指定的中文类型（如"电气火灾"），保留不变
+        incident_type_value = existing_type
+    else:
+        # 基于传感器数据识别事故类型
+        incident_type = _identify_incident_type(sensor_data)
+        incident_type_value = incident_type.value
+
+    # 事故等级评估（如果用户已指定等级，优先使用用户输入）
+    if existing_level:
+        incident_level_value = existing_level
+    else:
+        incident_level = _assess_incident_level(sensor_data, incident_type if not existing_type else None)
+        incident_level_value = incident_level.value
 
     # 影响范围估算（基于事故等级）
-    affected_area = _estimate_affected_area(incident_level)
+    affected_area = _estimate_affected_area(incident_level_value)
 
-    logger.info(f"[{state['task_id']}] 风险感知完成：类型={incident_type.value}, 等级={incident_level.value}, 影响范围={affected_area}")
+    logger.info(f"[{state['task_id']}] 风险感知完成：类型={incident_type_value}, 等级={incident_level_value}, 影响范围={affected_area}")
 
     return {
         **state,
         "current_state": TaskState.PLAN_RETRIEVAL,  # 流转到预案检索
         "messages": [
             *state["messages"],
-            f"风险感知：{incident_type.value} ({incident_level.value}) - 影响范围：{affected_area}"
+            f"风险感知：{incident_type_value} ({incident_level_value}) - 影响范围：{affected_area}"
         ],
         "context": {
             **context,
-            "incident_type": incident_type.value,
-            "incident_level": incident_level.value,
+            "incident_type": incident_type_value,
+            "incident_level": incident_level_value,
             "affected_area": affected_area,
             "sensor_data": sensor_data,
         }
@@ -130,7 +143,7 @@ def _identify_incident_type(sensor_data: Dict[str, Any]) -> IncidentType:
     return IncidentType.EQUIPMENT_FAILURE
 
 
-def _assess_incident_level(sensor_data: Dict[str, Any], incident_type: IncidentType) -> IncidentLevel:
+def _assess_incident_level(sensor_data: Dict[str, Any], incident_type: Optional[IncidentType] = None) -> IncidentLevel:
     """
     评估事故等级
 

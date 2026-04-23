@@ -78,7 +78,7 @@ def plan_retrieval_node(state: AgentState) -> AgentState:
         future = _executor.submit(
             lambda: _run_async_in_thread(_get_graph_rag_service().retrieve(query, DEFAULT_TOP_K))
         )
-        documents: List[Document] = future.result(timeout=30.0)  # 30 秒超时
+        documents: List[Document] = future.result(timeout=120.0)  # 120 秒超时（首次需加载 embedding 模型）
         logger.info(f"[{state['task_id']}] 预案检索完成：找到 {len(documents)} 条预案")
     except Exception as e:
         logger.error(f"[{state['task_id']}] 预案检索失败：{e}")
@@ -109,6 +109,7 @@ def _build_search_query(incident_type: str, incident_level: str) -> str:
         "gas_leak": "气体泄漏",
         "equipment": "设备故障",
         "chemical": "化学品泄漏",
+        "electrical_fire": "电气火灾",
     }
 
     level_map = {
@@ -118,7 +119,16 @@ def _build_search_query(incident_type: str, incident_level: str) -> str:
         "IV": "IV 级响应 一般",
     }
 
-    type_cn = type_map.get(incident_type, "事故")
+    # 支持中文 incident_type 直接传入
+    chinese_types = (
+        "火灾", "化学品泄漏", "气体泄漏", "设备故障", "电气火灾",
+        "有限空间中毒", "高处坠落", "洪涝灾害", "特种设备事故",
+    )
+    if incident_type in chinese_types:
+        type_cn = incident_type
+    else:
+        type_cn = type_map.get(incident_type, "事故")
+
     level_cn = level_map.get(incident_level, "IV 级响应")
 
     return f"{type_cn} 应急预案 {level_cn}"
