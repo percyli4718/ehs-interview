@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import axios from 'axios';
+import { mockRAGResults } from '../mocks/ragSearch';
 
 // ── API types ──────────────────────────────────────────────────────────────
 
@@ -62,6 +63,16 @@ const RAGSearch: React.FC = () => {
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+
+  // Demo mode: ?mock=true in URL or persisted in localStorage
+  const [mockMode, setMockMode] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mock') === 'true') return true;
+    return localStorage.getItem('ehs_mock') === 'true';
+  });
+  useEffect(() => {
+    localStorage.setItem('ehs_mock', mockMode ? 'true' : 'false');
+  }, [mockMode]);
 
   // ── Cleanup on unmount ─────────────────────────────────────────────────
 
@@ -166,6 +177,14 @@ const RAGSearch: React.FC = () => {
     setResults(null);
     setLastEnhance(enhance);
 
+    // ── Mock mode: return demo data without backend ──
+    if (mockMode) {
+      await new Promise(r => setTimeout(r, 800));
+      setResults(mockRAGResults as unknown as MultimodalResponse);
+      setLoading(false);
+      return;
+    }
+
     try {
       // Convert images to base64
       const imageBase64s: string[] = [];
@@ -201,7 +220,7 @@ const RAGSearch: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [query, imageFiles, videoFiles, audioBlob, topK, enhance]);
+  }, [query, imageFiles, videoFiles, audioBlob, topK, enhance, mockMode]);
 
   // ── Loading state ────────────────────────────────────────────────────
 
