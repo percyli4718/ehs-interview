@@ -18,19 +18,17 @@ variables:
   DOCKER_TLS_CERTDIR: ""
   DOCKER_DRIVER: overlay2
   MAVEN_CLI_OPTS: "--batch-mode --errors --fail-at-end"
-  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_OPTS: "-Dmaven.repo.local=/data/maven"
   PYTHON_VERSION: "3.11"
   REGISTRY_IMAGE: "$CI_REGISTRY_IMAGE"
   HELM_CHART_PATH: "infra/helm/ehs"
   DEPLOY_BRANCH: "deploy"
+  PIP_TARGET: "/data/pythonlib"
+  PYTHONPATH: "/data/pythonlib"
 
-# 全局缓存
-cache:
-  key: "$CI_COMMIT_REF_SLUG"
-  paths:
-    - .m2/repository/
-    - .cache/pip/
-    - python/.cache/
+# 全局缓存 — 通过 runner docker volumes 挂载 /data/maven 和 /data/pythonlib
+# 不再使用 GitLab cache 上传/下载，直接使用宿主持久化目录
+cache: {}
 
 # ============================================================
 # Stage 1: Test — Java 单元测试 + Python 单元测试
@@ -39,7 +37,6 @@ test:java:
   stage: test
   image: maven:3.9-eclipse-temurin-21
   script:
-    - mkdir -p .m2/repository
     - mvn $MAVEN_CLI_OPTS -f backend/pom.xml test
   artifacts:
     when: always
@@ -55,9 +52,9 @@ test:python:
   stage: test
   image: python:3.11-slim
   before_script:
-    - pip install --cache-dir .cache/pip -r python/requirements-test.txt
+    - pip install --target=$PIP_TARGET --no-cache-dir -r python/requirements-test.txt
   script:
-    - cd python && pytest tests/ -v --junitxml=report.xml --cov=. --cov-report=xml
+    - cd python && PYTHONPATH=$PYTHONPATH pytest tests/ -v --junitxml=report.xml --cov=. --cov-report=xml
   artifacts:
     when: always
     reports:
@@ -79,7 +76,7 @@ ragas-eval:
   image: python:3.11-slim
   needs: ["test:java", "test:python"]
   before_script:
-    - pip install --cache-dir .cache/pip ragas datasets openai
+    - pip install --target=$PIP_TARGET --no-cache-dir ragas datasets openai
   script:
     - |
       python -c "
@@ -184,7 +181,6 @@ security:dependency-check:
   stage: security
   image: maven:3.9-eclipse-temurin-21
   script:
-    - mkdir -p .m2/repository
     - mvn $MAVEN_CLI_OPTS -f backend/pom.xml org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=9.0
   artifacts:
     when: always
@@ -246,7 +242,7 @@ train:qlora:
     MAX_LENGTH: "512"
     OUTPUT_DIR: "output/qlora-model"
   script:
-    - pip install --cache-dir .cache/pip transformers accelerate peft bitsandbytes datasets trl
+    - pip install --target=$PIP_TARGET --no-cache-dir transformers accelerate peft bitsandbytes datasets trl
     - |
       python scripts/train_qlora.py \
         --model_name_or_path "$MODEL_NAME" \
@@ -280,7 +276,7 @@ register:model:
     - when: manual
       allow_failure: true
   script:
-    - pip install --cache-dir .cache/pip mlflow huggingface_hub
+    - pip install --target=$PIP_TARGET --no-cache-dir mlflow huggingface_hub
     - |
       python scripts/register_model.py \
         --model-path "output/qlora-model" \
@@ -305,7 +301,7 @@ llm-eval:ragas:
     - when: manual
       allow_failure: true
   before_script:
-    - pip install --cache-dir .cache/pip ragas datasets openai langfuse
+    - pip install --target=$PIP_TARGET --no-cache-dir ragas datasets openai langfuse
   script:
     - |
       python -c "
