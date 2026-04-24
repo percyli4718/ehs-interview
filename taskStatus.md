@@ -104,7 +104,7 @@
 
 ## 系统架构概览
 
-### 服务清单（Docker Compose 14 个服务）
+### 服务清单（Docker Compose 17 个服务）
 
 | 服务 | 端口 | 用途 |
 |------|------|------|
@@ -118,9 +118,13 @@
 | mlflow | :5001 | 实验管理和模型追踪 |
 | postgres | :5432 | Langfuse/Mlflow 数据存储 |
 | redis | :6379 | 缓存和消息队列 |
-| clickhouse | :8123 | 分析型数据存储 |
+| clickhouse | :8123 | LangFuse v3 事件存储 |
 | minio | :9000 | 对象存储 |
 | etcd | :2379 | Milvus 元数据存储 |
+| vllm-service | :8002 | vLLM 推理服务（GPU，可选） |
+| gitlab | :8090 | GitLab CE 源码管理 + CI/CD |
+| gitlab-runner | - | GitLab Runner Docker 执行器 |
+| argocd-server | :8085 | ArgoCD GitOps CD |
 
 ### 数据关系
 - Neo4j: 23 个节点，24 条关系（MITIGATES, DETECTS, PROTECTS_AGAINST, HAS_RISK, EVACUATES_TO, LEADS_TO, RESPONDS_TO, MANAGES）
@@ -168,7 +172,7 @@
 
 ## 4. 三柱一体可编排管理平台（已完成）
 
-**状态**: ✅ 全部完成 (commit `b49d1fc`)
+**状态**: ✅ 全部完成 (commits `b49d1fc` + `070e5c8`)
 
 **后端操作端点 (27 个)**:
 
@@ -188,10 +192,17 @@
 
 **GitLab CI/CD 基础设施**:
 
-- `docker-compose.yml` 新增 GitLab CE + Runner（内存限制 4G）
+- `docker-compose.yml` 新增 GitLab CE (port 8090) + Runner + ArgoCD (port 8085)
 - `.gitlab-ci.yml` 8 stage 流水线：test → ragas-eval → security → build → train → register → llm-eval → deploy
+- `infra/scripts/setup-gitlab-runner.sh` 一键 Runner 注册（自动获取 token，Docker executor）
+- `demo/start-devsecops.sh` 一键启动全栈环境（6 阶段启动 + 服务验证）
+- `python/ai_service/rag/eval/ragas_eval.py` Ragas 评估脚本（6 EHS 样本、4 指标、--ci-mode）
 - 安全门禁：Trivy SAST/容器扫描、OWASP 依赖扫描（CRITICAL 阻断）
 - RAG 质量门禁：Faithfulness ≥ 0.7、Recall ≥ 0.6
 - MLOps 集成：QLoRA 训练、GitLab Model Registry + MLflow 同步
 - LLMOps 集成：Ragas 评估、LangFuse 成本导出、MR comment 回写
 - CD：ArgoCD 自动同步 deploy 分支 Helm chart 变更
+
+**编译验证**:
+- Java: `mvn compile` ✅ 通过
+- TypeScript: `npx tsc --noEmit` ✅ 通过
