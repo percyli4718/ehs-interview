@@ -21,7 +21,7 @@ variables:
   MAVEN_CLI_OPTS: "--batch-mode --errors --fail-at-end"
   MAVEN_OPTS: "-Dmaven.repo.local=/data/maven"
   PYTHON_VERSION: "3.11"
-  LOCAL_REGISTRY: "registry:5000"
+  LOCAL_REGISTRY: "172.18.0.18:5000"
   HELM_CHART_PATH: "infra/helm/ehs"
   DEPLOY_BRANCH: "deploy"
   PIP_CACHE_DIR: "/data/pip-cache"
@@ -445,5 +445,3 @@ deploy:helm-update:
   artifacts:
     paths:
       - infra/helm/ehs/values.yaml
-# DNS fix applied at Fri Apr 24 09:50:47 PM CST 2026
-# extra_hosts fix 21:51
