@@ -446,3 +446,4 @@ deploy:helm-update:
     paths:
       - infra/helm/ehs/values.yaml
 # DNS fix applied at Fri Apr 24 09:50:47 PM CST 2026
+# extra_hosts fix 21:51
