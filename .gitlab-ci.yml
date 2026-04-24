@@ -23,8 +23,7 @@ variables:
   REGISTRY_IMAGE: "$CI_REGISTRY_IMAGE"
   HELM_CHART_PATH: "infra/helm/ehs"
   DEPLOY_BRANCH: "deploy"
-  PIP_TARGET: "/data/pythonlib"
-  PYTHONPATH: "/data/pythonlib"
+  PIP_CACHE_DIR: "/data/pip-cache"
 
 # 全局缓存 — 通过 runner docker volumes 挂载 /data/maven 和 /data/pythonlib
 # 不再使用 GitLab cache 上传/下载，直接使用宿主持久化目录
@@ -52,7 +51,7 @@ test:python:
   stage: test
   image: python:3.11-slim
   before_script:
-    - pip install --target=$PIP_TARGET --no-cache-dir -r python/requirements-test.txt
+    - pip install --cache-dir=$PIP_CACHE_DIR -r python/requirements-test.txt
   script:
     - cd python && PYTHONPATH=$PYTHONPATH pytest tests/ -v --junitxml=report.xml --cov=. --cov-report=xml
   artifacts:
@@ -76,7 +75,7 @@ ragas-eval:
   image: python:3.11-slim
   needs: ["test:java", "test:python"]
   before_script:
-    - pip install --target=$PIP_TARGET --no-cache-dir ragas datasets openai
+    - pip install --cache-dir=$PIP_CACHE_DIR ragas datasets openai
   script:
     - |
       python -c "
@@ -242,7 +241,7 @@ train:qlora:
     MAX_LENGTH: "512"
     OUTPUT_DIR: "output/qlora-model"
   script:
-    - pip install --target=$PIP_TARGET --no-cache-dir transformers accelerate peft bitsandbytes datasets trl
+    - pip install --cache-dir=$PIP_CACHE_DIR transformers accelerate peft bitsandbytes datasets trl
     - |
       python scripts/train_qlora.py \
         --model_name_or_path "$MODEL_NAME" \
@@ -276,7 +275,7 @@ register:model:
     - when: manual
       allow_failure: true
   script:
-    - pip install --target=$PIP_TARGET --no-cache-dir mlflow huggingface_hub
+    - pip install --cache-dir=$PIP_CACHE_DIR mlflow huggingface_hub
     - |
       python scripts/register_model.py \
         --model-path "output/qlora-model" \
@@ -301,7 +300,7 @@ llm-eval:ragas:
     - when: manual
       allow_failure: true
   before_script:
-    - pip install --target=$PIP_TARGET --no-cache-dir ragas datasets openai langfuse
+    - pip install --cache-dir=$PIP_CACHE_DIR ragas datasets openai langfuse
   script:
     - |
       python -c "
