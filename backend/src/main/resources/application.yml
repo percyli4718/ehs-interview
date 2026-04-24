@@ -23,6 +23,15 @@ grpc:
       address: "static://localhost:50051"
       negotiation-type: PLAINTEXT
 
+# ============ LLMOps 外部服务配置 ============
+langfuse:
+  url: http://localhost:3001
+  public-key: ${LANGFUSE_PUBLIC_KEY:}
+  secret-key: ${LANGFUSE_SECRET_KEY:}
+
+mlflow:
+  url: http://localhost:5001
+
 # 日志配置
 logging:
   level:
