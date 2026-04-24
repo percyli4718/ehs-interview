@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ehs-app-of-apps
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: ehs-app-of-apps
+    app.kubernetes.io/part-of: ehs-platform
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/<REPO>/ehs-interview.git
+    targetRevision: main
+    path: infra/argocd
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

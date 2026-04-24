@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ehs
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: ehs
+    app.kubernetes.io/part-of: ehs-platform
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/<REPO>/ehs-interview.git
+    targetRevision: main
+    path: infra/helm/ehs
+    helm:
+      valueFiles:
+        - values.yaml
+      parameters:
+        - name: frontend.image.tag
+          value: "latest"
+        - name: backend.image.tag
+          value: "latest"
+        - name: aiService.image.tag
+          value: "latest"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ehs
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
