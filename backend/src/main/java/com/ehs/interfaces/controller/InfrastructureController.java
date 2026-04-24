@@ -96,41 +96,73 @@ public class InfrastructureController {
     public ResponseEntity<Map<String, Object>> istioStatus() {
         return ResponseEntity.ok(Map.of(
                 "gateway", Map.of(
-                        "hosts", List.of("ehs.example.com"),
-                        "ports", List.of(Map.of("number", 80, "name", "http", "protocol", "HTTP"))
+                        "hosts", List.of("ehs.gac-group.com", "*.ehs.gac-group.com"),
+                        "ports", List.of(
+                                Map.of("number", 80, "name", "http", "protocol", "HTTP"),
+                                Map.of("number", 443, "name", "https", "protocol", "HTTPS", "tls", Map.of("mode", "SIMPLE", "credentialName", "ehs-tls-cert")),
+                                Map.of("number", 8443, "name", "grpc", "protocol", "GRPC", "tls", Map.of("mode", "ISTIO_MUTUAL"))
+                        )
                 ),
                 "virtual_service", Map.of(
-                        "hosts", List.of("ehs.example.com"),
+                        "hosts", List.of("ehs.gac-group.com", "ai.ehs.gac-group.com"),
                         "routes", List.of(
-                                Map.of("match", "/api/*", "destination", "ehs-java-backend:8080", "timeout", "60s", "retries", 3),
-                                Map.of("match", "/ai/*", "destination", "ehs-ai-service:8000", "timeout", "120s", "retries", 2)
+                                Map.of("match", "/api/ai/*", "destination", "ehs-ai-service:8000", "timeout", "120s", "retries", 2, "retryOn", "5xx,reset,connect-failure"),
+                                Map.of("match", "/api/*", "destination", "ehs-java-backend:8080", "timeout", "30s", "retries", 3, "retryOn", "5xx,reset,connect-failure"),
+                                Map.of("match", "/api/monitoring/*", "destination", "ehs-monitoring-service:9090", "timeout", "10s", "retries", 1),
+                                Map.of("match", "/api/alert/*", "destination", "ehs-alert-service:8081", "timeout", "15s", "retries", 2),
+                                Map.of("match", "/api/video/*", "destination", "ehs-video-service:8082", "timeout", "60s", "retries", 1),
+                                Map.of("match", "/api/report/*", "destination", "ehs-report-service:8083", "timeout", "90s", "retries", 2),
+                                Map.of("match", "/*", "destination", "ehs-frontend:80", "timeout", "10s", "retries", 0)
                         )
                 ),
                 "destination_rules", List.of(
-                        Map.of("name", "java-backend", "host", "ehs-java-backend", "connectionPool", Map.of("tcp", Map.of("maxConnections", 100), "http", Map.of("h2UpgradePolicy", "DEFAULT", "http1MaxPendingRequests", 100, "http2MaxRequests", 1000)), "outlierDetection", Map.of("consecutive5xx", 5, "interval", "30s", "baseEjectionTime", "30s")),
-                        Map.of("name", "ai-service", "host", "ehs-ai-service", "connectionPool", Map.of("tcp", Map.of("maxConnections", 50), "http", Map.of("http1MaxPendingRequests", 50, "http2MaxRequests", 500)), "outlierDetection", Map.of("consecutive5xx", 3, "interval", "10s", "baseEjectionTime", "60s"))
+                        Map.of("name", "java-backend", "host", "ehs-java-backend", "trafficPolicy", Map.of("connectionPool", Map.of("tcp", Map.of("maxConnections", 1000), "http", Map.of("h2UpgradePolicy", "DEFAULT", "http1MaxPendingRequests", 1024, "http2MaxRequests", 4096, "maxRequestsPerConnection", 100)), "outlierDetection", Map.of("consecutive5xxErrors", 5, "interval", "30s", "baseEjectionTime", "30s", "maxEjectionPercent", 50)), "tls", Map.of("mode", "ISTIO_MUTUAL"))),
+                        Map.of("name", "ai-service", "host", "ehs-ai-service", "trafficPolicy", Map.of("connectionPool", Map.of("tcp", Map.of("maxConnections", 200), "http", Map.of("http1MaxPendingRequests", 256, "http2MaxRequests", 1024, "maxRequestsPerConnection", 50)), "outlierDetection", Map.of("consecutive5xxErrors", 3, "interval", "10s", "baseEjectionTime", "60s", "maxEjectionPercent", 30)), "tls", Map.of("mode", "ISTIO_MUTUAL"))),
+                        Map.of("name", "monitoring-service", "host", "ehs-monitoring-service", "trafficPolicy", Map.of("connectionPool", Map.of("tcp", Map.of("maxConnections", 100), "http", Map.of("http2MaxRequests", 500)), "outlierDetection", Map.of("consecutive5xxErrors", 5, "interval", "30s", "baseEjectionTime", "30s")), "tls", Map.of("mode", "ISTIO_MUTUAL"))),
+                        Map.of("name", "alert-service", "host", "ehs-alert-service", "trafficPolicy", Map.of("connectionPool", Map.of("tcp", Map.of("maxConnections", 200), "http", Map.of("http2MaxRequests", 800)), "outlierDetection", Map.of("consecutive5xxErrors", 3, "interval", "15s", "baseEjectionTime", "45s")), "tls", Map.of("mode", "ISTIO_MUTUAL"))),
+                        Map.of("name", "video-service", "host", "ehs-video-service", "trafficPolicy", Map.of("connectionPool", Map.of("tcp", Map.of("maxConnections", 50), "http", Map.of("http2MaxRequests", 200)), "outlierDetection", Map.of("consecutive5xxErrors", 2, "interval", "10s", "baseEjectionTime", "120s")), "tls", Map.of("mode", "ISTIO_MUTUAL"))),
+                        Map.of("name", "report-service", "host", "ehs-report-service", "trafficPolicy", Map.of("connectionPool", Map.of("tcp", Map.of("maxConnections", 50), "http", Map.of("http2MaxRequests", 200)), "outlierDetection", Map.of("consecutive5xxErrors", 3, "interval", "30s", "baseEjectionTime", "60s")), "tls", Map.of("mode", "ISTIO_MUTUAL"))),
+                        Map.of("name", "frontend", "host", "ehs-frontend", "trafficPolicy", Map.of("connectionPool", Map.of("tcp", Map.of("maxConnections", 2000), "http", Map.of("http2MaxRequests", 8000)), "outlierDetection", Map.of("consecutive5xxErrors", 5, "interval", "30s", "baseEjectionTime", "15s")), "tls", Map.of("mode", "ISTIO_MUTUAL")))
                 ),
                 "sidecar_config", Map.of(
-                        "egress_hosts", List.of("istio-system/*.default", "./*.infra", "./*.app"),
-                        "inbound_listener_mode", "DEFAULT"
+                        "namespace", "ehs-production",
+                        "workloadSelector", Map.of("labels", Map.of("app", "ehs-sidecar")),
+                        "ingress", List.of(
+                                Map.of("port", Map.of("number", 8080, "protocol", "HTTP", "name", "app-port"), "defaultEndpoint", "unix:///var/run/sidecar/app.sock")
+                        ),
+                        "egress", List.of(
+                                Map.of("hosts", List.of("istio-system/*.default", "./*.infra", "./*.app", "istio-system/*", "ehs-production/*")),
+                                Map.of("hosts", List.of("ehs-infra/*.elasticsearch"), "port", Map.of("number", 9200, "protocol", "HTTP", "name", "es-port")),
+                                Map.of("hosts", List.of("ehs-infra/*.milvus"), "port", Map.of("number", 19530, "protocol", "gRPC", "name", "milvus-port")),
+                                Map.of("hosts", List.of("ehs-infra/*.neo4j"), "port", Map.of("number", 7687, "protocol", "BOLT", "name", "neo4j-port")),
+                                Map.of("hosts", List.of("ehs-infra/*.postgres"), "port", Map.of("number", 5432, "protocol", "TCP", "name", "pg-port")),
+                                Map.of("hosts", List.of("ehs-infra/*.redis"), "port", Map.of("number", 6379, "protocol", "TCP", "name", "redis-port"))
+                        ),
+                        "inboundListenerMode", "DEFAULT"
                 ),
                 "topology", Map.of(
                         "nodes", List.of(
-                                Map.of("id", "gateway", "label", "Istio Gateway", "type", "gateway"),
-                                Map.of("id", "frontend", "label", "Frontend", "type", "service"),
-                                Map.of("id", "java-backend", "label", "Java Backend", "type", "service"),
-                                Map.of("id", "ai-service", "label", "AI Service", "type", "service"),
-                                Map.of("id", "elasticsearch", "label", "Elasticsearch", "type", "database"),
-                                Map.of("id", "milvus", "label", "Milvus", "type", "database"),
-                                Map.of("id", "neo4j", "label", "Neo4j", "type", "database")
+                                Map.of("id", "gateway", "label", "Istio Gateway", "type", "gateway", "port", 80, "protocol", "HTTP", "mtls", true, "circuitBreaker", "healthy", "sidecar", true),
+                                Map.of("id", "java-backend", "label", "Java Backend", "type", "backend", "port", 8080, "protocol", "HTTP/gRPC", "mtls", true, "circuitBreaker", "healthy", "sidecar", true),
+                                Map.of("id", "ai-service", "label", "Python AI Service", "type", "ai", "port", 8000, "protocol", "HTTP/gRPC", "mtls", true, "circuitBreaker", "healthy", "sidecar", true),
+                                Map.of("id", "frontend", "label", "Frontend Nginx", "type", "frontend", "port", 80, "protocol", "HTTP", "mtls", true, "circuitBreaker", "healthy", "sidecar", true),
+                                Map.of("id", "elasticsearch", "label", "Elasticsearch", "type", "database", "port", 9200, "protocol", "HTTP", "mtls", false, "circuitBreaker", "healthy", "sidecar", false),
+                                Map.of("id", "milvus", "label", "Milvus Vector DB", "type", "vector", "port", 19530, "protocol", "gRPC", "mtls", false, "circuitBreaker", "healthy", "sidecar", false),
+                                Map.of("id", "neo4j", "label", "Neo4j Graph DB", "type", "database", "port", 7687, "protocol", "Bolt", "mtls", false, "circuitBreaker", "healthy", "sidecar", false),
+                                Map.of("id", "postgres", "label", "PostgreSQL", "type", "database", "port", 5432, "protocol", "TCP", "mtls", false, "circuitBreaker", "healthy", "sidecar", false),
+                                Map.of("id", "redis", "label", "Redis Cache", "type", "cache", "port", 6379, "protocol", "TCP", "mtls", false, "circuitBreaker", "healthy", "sidecar", false)
                         ),
                         "edges", List.of(
-                                Map.of("from", "gateway", "to", "frontend", "protocol", "HTTP"),
-                                Map.of("from", "frontend", "to", "java-backend", "protocol", "HTTP"),
-                                Map.of("from", "java-backend", "to", "ai-service", "protocol", "HTTP/gRPC"),
-                                Map.of("from", "ai-service", "to", "elasticsearch", "protocol", "HTTP"),
-                                Map.of("from", "ai-service", "to", "milvus", "protocol", "gRPC"),
-                                Map.of("from", "ai-service", "to", "neo4j", "protocol", "Bolt")
+                                Map.of("source", "gateway", "target", "java-backend", "mtls", true, "traffic", "high"),
+                                Map.of("source", "gateway", "target", "ai-service", "mtls", true, "traffic", "medium"),
+                                Map.of("source", "gateway", "target", "frontend", "mtls", true, "traffic", "high"),
+                                Map.of("source", "java-backend", "target", "ai-service", "mtls", true, "traffic", "high"),
+                                Map.of("source", "ai-service", "target", "elasticsearch", "mtls", false, "traffic", "medium"),
+                                Map.of("source", "ai-service", "target", "milvus", "mtls", false, "traffic", "medium"),
+                                Map.of("source", "ai-service", "target", "neo4j", "mtls", false, "traffic", "low"),
+                                Map.of("source", "java-backend", "target", "postgres", "mtls", false, "traffic", "medium"),
+                                Map.of("source", "java-backend", "target", "redis", "mtls", false, "traffic", "low"),
+                                Map.of("source", "java-backend", "target", "elasticsearch", "mtls", false, "traffic", "low")
                         )
                 )
         ));
