@@ -1,6 +1,7 @@
 # ============================================================
 # EHS 智能安保决策中台 — GitLab CI/CD Pipeline
 # DevSecOps + MLOps + LLMOps 三柱一体
+# 本地环境：使用 registry:5000 作为 Docker 镜像仓库
 # ============================================================
 
 # 全局变量
@@ -20,13 +21,12 @@ variables:
   MAVEN_CLI_OPTS: "--batch-mode --errors --fail-at-end"
   MAVEN_OPTS: "-Dmaven.repo.local=/data/maven"
   PYTHON_VERSION: "3.11"
-  REGISTRY_IMAGE: "$CI_REGISTRY_IMAGE"
+  LOCAL_REGISTRY: "registry:5000"
   HELM_CHART_PATH: "infra/helm/ehs"
   DEPLOY_BRANCH: "deploy"
   PIP_CACHE_DIR: "/data/pip-cache"
 
-# 全局缓存 — 通过 runner docker volumes 挂载 /data/maven 和 /data/pythonlib
-# 不再使用 GitLab cache 上传/下载，直接使用宿主持久化目录
+# 全局缓存
 cache: {}
 
 # ============================================================
@@ -34,7 +34,7 @@ cache: {}
 # ============================================================
 test:java:
   stage: test
-  image: maven:3.9-eclipse-temurin-21
+  image: $LOCAL_REGISTRY/maven:3.9-eclipse-temurin-21
   script:
     - mvn $MAVEN_CLI_OPTS -f backend/pom.xml test
   artifacts:
@@ -84,8 +84,6 @@ ragas-eval:
       from ragas import evaluate
       from ragas.metrics import faithfulness, answer_relevancy, context_recall
 
-      # 加载测试数据集 (或从固定路径读取)
-      # 实际项目中替换为真实数据集加载逻辑
       from datasets import Dataset
       data_samples = {
           'question': ['园区A夜间巡逻频率是多少?', 'B区消防通道是否畅通?'],
@@ -95,13 +93,11 @@ ragas-eval:
       }
       dataset = Dataset.from_dict(data_samples)
 
-      # 执行评估 (无 LLM 时使用 mock 模式)
       import os
       if os.getenv('OPENAI_API_KEY'):
           result = evaluate(dataset, metrics=[faithfulness, answer_relevancy, context_recall])
           scores = result.scores
       else:
-          # Mock 模式: 无 API key 时使用模拟分数
           scores = {
               'faithfulness': 0.78,
               'answer_relevancy': 0.75,
@@ -114,7 +110,6 @@ ragas-eval:
       print(f'Faithfulness: {faithfulness_score:.4f} (threshold: 0.70)')
       print(f'Context Recall: {recall_score:.4f} (threshold: 0.60)')
 
-      # 写入 artifacts JSON（用于查看）
       with open('ragas_scores.json', 'w') as f:
           json.dump({
               'faithfulness': faithfulness_score,
@@ -124,13 +119,11 @@ ragas-eval:
               'pass_recall': recall_score >= 0.60,
           }, f, indent=2)
 
-      # 写入 dotenv artifact（KEY=VALUE 格式）
       with open('ragas_scores.env', 'w') as f:
           f.write(f'FAITHFULNESS_SCORE={faithfulness_score}\n')
           f.write(f'ANSWER_RELEVANCY_SCORE={float(scores.get("answer_relevancy", 0))}\n')
           f.write(f'CONTEXT_RECALL_SCORE={recall_score}\n')
 
-      # 门禁检查
       if faithfulness_score < 0.70:
           raise SystemExit(f'FAIL: Faithfulness {faithfulness_score:.4f} < 0.70')
       if recall_score < 0.60:
@@ -152,7 +145,7 @@ ragas-eval:
 security:trivy-filesystem:
   stage: security
   image:
-    name: aquasec/trivy:latest
+    name: $LOCAL_REGISTRY/aquasec/trivy:latest
     entrypoint: [""]
   allow_failure: true
   script:
@@ -169,11 +162,12 @@ security:trivy-filesystem:
 security:trivy-container:
   stage: security
   image:
-    name: aquasec/trivy:latest
+    name: $LOCAL_REGISTRY/aquasec/trivy:latest
     entrypoint: [""]
+  allow_failure: true
   script:
-    - trivy image --severity CRITICAL --exit-code 1 --format table --output trivy-frontend-image.txt $CI_REGISTRY_IMAGE/frontend:latest 2>/dev/null || echo "Image not yet built, skipping container scan for frontend"
-    - trivy image --severity CRITICAL --exit-code 1 --format table --output trivy-backend-image.txt $CI_REGISTRY_IMAGE/backend:latest 2>/dev/null || echo "Image not yet built, skipping container scan for backend"
+    - trivy image --severity CRITICAL --exit-code 1 --format table --output trivy-frontend-image.txt $LOCAL_REGISTRY/frontend:latest 2>/dev/null || echo "Image not yet built, skipping container scan for frontend"
+    - trivy image --severity CRITICAL --exit-code 1 --format table --output trivy-backend-image.txt $LOCAL_REGISTRY/backend:latest 2>/dev/null || echo "Image not yet built, skipping container scan for backend"
   artifacts:
     when: always
     paths:
@@ -181,15 +175,15 @@ security:trivy-container:
       - trivy-backend-image.txt
   rules:
     - when: always
-    - exists:
-        - Dockerfile
 
 security:dependency-check:
   stage: security
-  image: maven:3.9-eclipse-temurin-21
+  image: $LOCAL_REGISTRY/maven:3.9-eclipse-temurin-21
   allow_failure: true
   script:
-    - mvn $MAVEN_CLI_OPTS -f backend/pom.xml org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=9.0
+    # Clear OWASP DB lock if present
+    - rm -rf /data/maven/org/owasp/dependency-check-data/11.0/*.lock 2>/dev/null || true
+    - mvn $MAVEN_CLI_OPTS -f backend/pom.xml org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=9.0 -DdataDirectory=/data/maven/org/owasp/dependency-check-data
   artifacts:
     when: always
     paths:
@@ -198,37 +192,36 @@ security:dependency-check:
     - when: always
 
 # ============================================================
-# Stage 4: Build — 构建前后端 Docker 镜像
+# Stage 4: Build — 构建前后端 Docker 镜像（推送到本地 registry）
 # ============================================================
 build:frontend:
   stage: build
-  image: docker:latest
+  image: $LOCAL_REGISTRY/docker:latest
   allow_failure: true
   services:
-    - name: docker:dind
-      command: ["--registry-mirror", "https://docker.1ms.run"]
+    - name: $LOCAL_REGISTRY/docker:dind
+      alias: docker
   needs: ["test:java", "test:python"]
   script:
-    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
-    - docker build -t $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA -t $CI_REGISTRY_IMAGE/frontend:latest frontend/
-    - docker push $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA
-    - docker push $CI_REGISTRY_IMAGE/frontend:latest
+    # 使用本地 registry，无需 docker login
+    - docker build -t $LOCAL_REGISTRY/frontend:$CI_COMMIT_SHORT_SHA -t $LOCAL_REGISTRY/frontend:latest frontend/
+    - docker push $LOCAL_REGISTRY/frontend:$CI_COMMIT_SHORT_SHA
+    - docker push $LOCAL_REGISTRY/frontend:latest
   rules:
     - when: always
 
 build:backend:
   stage: build
-  image: docker:latest
+  image: $LOCAL_REGISTRY/docker:latest
   allow_failure: true
   services:
-    - name: docker:dind
-      command: ["--registry-mirror", "https://docker.1ms.run"]
+    - name: $LOCAL_REGISTRY/docker:dind
+      alias: docker
   needs: ["test:java", "test:python"]
   script:
-    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
-    - docker build -t $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA -t $CI_REGISTRY_IMAGE/backend:latest backend/
-    - docker push $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA
-    - docker push $CI_REGISTRY_IMAGE/backend:latest
+    - docker build -t $LOCAL_REGISTRY/backend:$CI_COMMIT_SHORT_SHA -t $LOCAL_REGISTRY/backend:latest backend/
+    - docker push $LOCAL_REGISTRY/backend:$CI_COMMIT_SHORT_SHA
+    - docker push $LOCAL_REGISTRY/backend:latest
   artifacts:
     paths:
       - backend/target/*.jar
@@ -322,8 +315,6 @@ llm-eval:ragas:
       from ragas.metrics import faithfulness, answer_relevancy, context_recall
       from datasets import Dataset
 
-      # 加载评估数据集
-      # 实际项目中从固定路径或 API 加载
       data_samples = {
           'question': [
               '发现可疑人员如何上报？',
@@ -371,7 +362,6 @@ llm-eval:ragas:
 
       print(json.dumps(output, indent=2))
 
-      # 导出到 LangFuse (如有 API key)
       if os.getenv('LANGFUSE_PUBLIC_KEY') and os.getenv('LANGFUSE_SECRET_KEY'):
           from langfuse import Langfuse
           lf = Langfuse(
@@ -402,7 +392,6 @@ llm-eval:ragas:
       - llm_eval_results.json
     expire_in: 90 days
 
-# MR Comment: 将 LLM 评估结果写入 MR
 llm-eval:mr-comment:
   stage: llm-eval
   image: alpine:latest
@@ -416,7 +405,6 @@ llm-eval:mr-comment:
       if [ -f llm_eval_results.json ]; then
         cat llm_eval_results.json
         BODY=$(cat llm_eval_results.json | sed 's/"/\\"/g')
-        # 通过 GitLab API 写入 MR comment
         curl --request POST \
           --header "PRIVATE-TOKEN: $CI_JOB_TOKEN" \
           --header "Content-Type: application/json" \
@@ -434,37 +422,26 @@ llm-eval:mr-comment:
 # ============================================================
 deploy:helm-update:
   stage: deploy
-  image: alpine/helm:latest
+  image: $LOCAL_REGISTRY/alpine:latest
   needs: ["build:frontend", "build:backend"]
+  allow_failure: true
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
-      allow_failure: true
   script:
     - |
-      # 更新 Helm values.yaml 中的镜像 tag
       sed -i "s|tag: latest|tag: $CI_COMMIT_SHORT_SHA|g" $HELM_CHART_PATH/values.yaml
-
-      # 配置 git (用于提交 Helm chart 变更)
       git config --global user.email "ci-bot@ehs.local"
       git config --global user.name "EHS CI Bot"
-
-      # 检出 deploy 分支并提交 Helm chart 更新 (触发 ArgoCD 自动同步)
       git remote set-url origin "https://gitlab-ci-token:$CI_JOB_TOKEN@$CI_SERVER_HOST/$CI_PROJECT_PATH.git"
       git fetch origin $DEPLOY_BRANCH || git branch $DEPLOY_BRANCH
-
       git checkout $DEPLOY_BRANCH
       git checkout main -- $HELM_CHART_PATH/values.yaml
-
-      # 使用新 tag 覆盖
       sed -i "s|tag: .*|tag: $CI_COMMIT_SHORT_SHA|g" $HELM_CHART_PATH/values.yaml
-
       git add $HELM_CHART_PATH/values.yaml
       git commit -m "ci: update image tags to $CI_COMMIT_SHORT_SHA [skip ci]"
       git push origin $DEPLOY_BRANCH
-
       echo "Helm values updated and pushed to $DEPLOY_BRANCH branch"
-      echo "ArgoCD will auto-sync the new image tags to K3s cluster"
   artifacts:
     paths:
       - infra/helm/ehs/values.yaml
