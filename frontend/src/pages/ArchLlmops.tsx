@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis } from 'recharts';
+import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, LineChart, Line, Legend } from 'recharts';
 import ArchLayout from '../components/ArchLayout';
 
 // ─── Type Definitions ───────────────────────────────────────────────
@@ -41,7 +41,34 @@ interface TokenUsage {
 
 interface LatencyPoint {
   range: string;
-  value: number;
+  average: number;
+  yesterday: number;
+  today: number;
+}
+
+interface PromptVersion {
+  id: string;
+  promptName: string;
+  version: string;
+  status: 'active' | 'archived' | 'draft';
+  faithfulness: number;
+  contextRecall: number;
+  answerRelevance: number;
+  tokensAvg: number;
+  latencyAvg: number;
+  changedBy: string;
+  changeNote: string;
+  createdAt: string;
+}
+
+interface AgentEvalTrendPoint {
+  date: string;
+  toolCallAccuracy: number;
+  workflowCompleteness: number;
+  responseRelevance: number;
+  selfReflection: number;
+  safetyScore: number;
+  costEfficiency: number;
 }
 
 interface AgentEvalScores {
@@ -49,6 +76,8 @@ interface AgentEvalScores {
   workflowCompleteness: number;
   responseRelevance: number;
   selfReflection: number;
+  safetyScore: number;
+  costEfficiency: number;
 }
 
 interface LlmopsResponse {
@@ -57,9 +86,11 @@ interface LlmopsResponse {
   tokenUsage: TokenUsage[];
   latencyDistribution: LatencyPoint[];
   agentEvalScores: AgentEvalScores;
+  agentEvalTrend: AgentEvalTrendPoint[];
+  promptVersions: PromptVersion[];
 }
 
-type TabType = 'traces' | 'experiments' | 'scores' | 'tokens' | 'latency';
+type TabType = 'traces' | 'experiments' | 'scores' | 'tokens' | 'latency' | 'prompts';
 
 // ─── Main Component ─────────────────────────────────────────────────
 
@@ -90,6 +121,7 @@ const ArchLlmops: React.FC = () => {
     { id: 'scores', label: 'AgentEvals', icon: '📊' },
     { id: 'tokens', label: 'Token 用量', icon: '🔢' },
     { id: 'latency', label: '延迟分布', icon: '⏱️' },
+    { id: 'prompts', label: 'Prompt 版本', icon: '📝' },
   ];
 
   return (
@@ -206,28 +238,50 @@ const ArchLlmops: React.FC = () => {
           )}
 
           {activeTab === 'scores' && (
-            <div className="grid grid-cols-2 gap-6">
-              <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
-                <h3 className="text-sm font-medium text-gray-700 mb-3 text-center">Agent 能力雷达图</h3>
-                <ResponsiveContainer width="100%" height={280}>
-                  <RadarChart data={[
-                    { metric: 'Tool Call', value: data.agentEvalScores.toolCallAccuracy },
-                    { metric: 'Completeness', value: data.agentEvalScores.workflowCompleteness },
-                    { metric: 'Relevance', value: data.agentEvalScores.responseRelevance },
-                    { metric: 'Self Reflection', value: data.agentEvalScores.selfReflection },
-                  ]}>
-                    <PolarGrid />
-                    <PolarAngleAxis dataKey="metric" tick={{ fontSize: 11 }} />
-                    <PolarRadiusAxis domain={[0, 1]} tick={{ fontSize: 10 }} />
-                    <Radar name="Score" dataKey="value" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.3} />
-                  </RadarChart>
-                </ResponsiveContainer>
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-6">
+                <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+                  <h3 className="text-sm font-medium text-gray-700 mb-3 text-center">Agent 能力雷达图</h3>
+                  <ResponsiveContainer width="100%" height={280}>
+                    <RadarChart data={[
+                      { metric: 'Tool Call', value: data.agentEvalScores.toolCallAccuracy },
+                      { metric: 'Completeness', value: data.agentEvalScores.workflowCompleteness },
+                      { metric: 'Relevance', value: data.agentEvalScores.responseRelevance },
+                      { metric: 'Self Reflection', value: data.agentEvalScores.selfReflection },
+                      { metric: 'Safety', value: data.agentEvalScores.safetyScore },
+                      { metric: 'Cost Efficiency', value: data.agentEvalScores.costEfficiency },
+                    ]}>
+                      <PolarGrid />
+                      <PolarAngleAxis dataKey="metric" tick={{ fontSize: 10 }} />
+                      <PolarRadiusAxis domain={[0, 1]} tick={{ fontSize: 10 }} />
+                      <Radar name="Score" dataKey="value" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.3} />
+                    </RadarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+                  <h3 className="text-sm font-medium text-gray-700 mb-3 text-center">Agent 评分趋势 (近 9 天)</h3>
+                  <ResponsiveContainer width="100%" height={280}>
+                    <LineChart data={data.agentEvalTrend}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                      <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                      <YAxis domain={[0.6, 1]} tick={{ fontSize: 10 }} />
+                      <Tooltip />
+                      <Legend />
+                      <Line type="monotone" dataKey="toolCallAccuracy" stroke="#3b82f6" name="Tool Call" strokeWidth={2} dot={{ r: 2 }} />
+                      <Line type="monotone" dataKey="workflowCompleteness" stroke="#22c55e" name="Completeness" strokeWidth={2} dot={{ r: 2 }} />
+                      <Line type="monotone" dataKey="responseRelevance" stroke="#f59e0b" name="Relevance" strokeWidth={2} dot={{ r: 2 }} />
+                      <Line type="monotone" dataKey="safetyScore" stroke="#ef4444" name="Safety" strokeWidth={2} dot={{ r: 2 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
-              <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-4">
                 <ScoreCard label="Tool Call Accuracy" value={data.agentEvalScores.toolCallAccuracy} threshold={0.8} />
                 <ScoreCard label="Workflow Completeness" value={data.agentEvalScores.workflowCompleteness} threshold={0.9} />
                 <ScoreCard label="Response Relevance" value={data.agentEvalScores.responseRelevance} threshold={0.7} />
                 <ScoreCard label="Self Reflection" value={data.agentEvalScores.selfReflection} threshold={0.7} />
+                <ScoreCard label="Safety Score" value={data.agentEvalScores.safetyScore} threshold={0.9} />
+                <ScoreCard label="Cost Efficiency" value={data.agentEvalScores.costEfficiency} threshold={0.7} />
               </div>
             </div>
           )}
@@ -248,22 +302,97 @@ const ArchLlmops: React.FC = () => {
             </div>
           )}
 
+          {activeTab === 'prompts' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-gray-50 text-gray-600 text-left">
+                      <th className="px-4 py-3 font-medium">Prompt 名称</th>
+                      <th className="px-4 py-3 font-medium">版本</th>
+                      <th className="px-4 py-3 font-medium">状态</th>
+                      <th className="px-4 py-3 font-medium">Faithfulness</th>
+                      <th className="px-4 py-3 font-medium">Recall</th>
+                      <th className="px-4 py-3 font-medium">Relevance</th>
+                      <th className="px-4 py-3 font-medium">Tokens (avg)</th>
+                      <th className="px-4 py-3 font-medium">Latency (ms)</th>
+                      <th className="px-4 py-3 font-medium">变更人</th>
+                      <th className="px-4 py-3 font-medium">变更说明</th>
+                      <th className="px-4 py-3 font-medium">创建时间</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.promptVersions || []).map(pv => (
+                      <tr key={pv.id} className="border-t hover:bg-gray-50">
+                        <td className="px-4 py-2.5 font-mono text-xs">{pv.promptName}</td>
+                        <td className="px-4 py-2.5"><code className="text-xs bg-gray-100 px-1.5 py-0.5 rounded">{pv.version}</code></td>
+                        <td className="px-4 py-2.5">
+                          <span className={`px-2 py-0.5 rounded text-xs ${
+                            pv.status === 'active' ? 'bg-green-100 text-green-700' :
+                            pv.status === 'archived' ? 'bg-gray-100 text-gray-600' :
+                            'bg-yellow-100 text-yellow-700'
+                          }`}>
+                            {pv.status === 'active' ? '🟢 使用中' : pv.status === 'archived' ? '⚪ 已归档' : '🟡 草稿'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5"><ScoreValue value={pv.faithfulness} threshold={0.7} /></td>
+                        <td className="px-4 py-2.5"><ScoreValue value={pv.contextRecall} threshold={0.6} /></td>
+                        <td className="px-4 py-2.5"><ScoreValue value={pv.answerRelevance} threshold={0.7} /></td>
+                        <td className="px-4 py-2.5 text-xs text-gray-600">{pv.tokensAvg.toLocaleString()}</td>
+                        <td className="px-4 py-2.5 text-xs text-gray-600">{pv.latencyAvg}</td>
+                        <td className="px-4 py-2.5 text-xs text-gray-600">{pv.changedBy}</td>
+                        <td className="px-4 py-2.5 text-xs text-gray-500 max-w-xs truncate" title={pv.changeNote}>{pv.changeNote}</td>
+                        <td className="px-4 py-2.5 text-gray-500 text-xs">{pv.createdAt}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+                <h3 className="text-sm font-medium text-gray-700 mb-4">Prompt 迭代效果对比</h3>
+                <ResponsiveContainer width="100%" height={280}>
+                  <LineChart data={(data.promptVersions || []).filter(pv => pv.promptName === 'risk_perception')}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis dataKey="version" tick={{ fontSize: 11 }} />
+                    <YAxis domain={[0.6, 1]} tick={{ fontSize: 10 }} />
+                    <Tooltip />
+                    <Legend />
+                    <Line type="monotone" dataKey="faithfulness" stroke="#3b82f6" name="Faithfulness" strokeWidth={2} />
+                    <Line type="monotone" dataKey="contextRecall" stroke="#22c55e" name="Recall" strokeWidth={2} />
+                    <Line type="monotone" dataKey="answerRelevance" stroke="#f59e0b" name="Relevance" strokeWidth={2} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'latency' && (
-            <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
-              <h3 className="text-sm font-medium text-gray-700 mb-4">延迟分布 (P50 - P99)</h3>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={data.latencyDistribution}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                  <XAxis dataKey="range" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip formatter={(v: unknown) => `${typeof v === 'number' ? v : 0}ms`} />
-                  <Bar dataKey="value" fill="#f59e0b" name="延迟 (ms)" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-              <div className="mt-4 flex gap-4 text-xs text-gray-500">
-                <span>P50: {data.latencyDistribution[0].value}ms</span>
-                <span>P95: {data.latencyDistribution[3].value}ms</span>
-                <span>P99: {data.latencyDistribution[4].value}ms</span>
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+                <h3 className="text-sm font-medium text-gray-700 mb-4">延迟分布对比 (平均 / 昨天 / 今天)</h3>
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={data.latencyDistribution}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis dataKey="range" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip formatter={(v: unknown) => `${typeof v === 'number' ? v : 0}ms`} />
+                    <Legend />
+                    <Bar dataKey="average" fill="#94a3b8" name="平均 (ms)" radius={[2, 2, 0, 0]} />
+                    <Bar dataKey="yesterday" fill="#f59e0b" name="昨天 (ms)" radius={[2, 2, 0, 0]} />
+                    <Bar dataKey="today" fill="#22c55e" name="今天 (ms)" radius={[2, 2, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="grid grid-cols-5 gap-4">
+                {data.latencyDistribution.map(p => (
+                  <div key={p.range} className="bg-white rounded-xl shadow border border-gray-200 p-4 text-center">
+                    <div className="text-xs text-gray-500 mb-1">{p.range}</div>
+                    <div className="text-xl font-bold text-gray-800">{p.today}<span className="text-xs font-normal text-gray-400">ms</span></div>
+                    <div className={`text-xs mt-1 ${p.today < p.yesterday ? 'text-green-600' : 'text-red-600'}`}>
+                      {p.today < p.yesterday ? '↓' : '↑'} {Math.abs(p.today - p.yesterday)}ms vs 昨天
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
