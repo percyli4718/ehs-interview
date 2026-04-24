@@ -392,6 +392,10 @@ services:
     depends_on:
       gitlab:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1G
     # Runner 注册在首次启动时通过 exec 命令完成:
     # docker exec ehs-gitlab-runner gitlab-runner register \
     #   --non-interactive \
@@ -400,6 +404,23 @@ services:
     #   --executor docker \
     #   --docker-image docker:latest \
     #   --docker-volumes /var/run/docker.sock:/var/run/docker.sock
+
+  # ArgoCD (GitOps CD)
+  argocd-server:
+    image: argoproj/argocd:latest
+    container_name: ehs-argocd
+    ports:
+      - "8085:8080"
+    command: argocd-server --insecure
+    volumes:
+      - argocd_data:/home/argocd
+    networks:
+      - default
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
 
 volumes:
   es_data:
