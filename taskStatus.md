@@ -1,8 +1,8 @@
 # EHS 智能安保决策中台 - 任务状态
 
-## 1. E2E 全面测试 + Docker 镜像制作（进行中）
+## 1. E2E 全面测试 + Docker 镜像制作（已完成）
 
-**状态**: E2E 测试全部通过，13/13 页面验证完成
+**状态**: ✅ 全部完成
 
 **E2E 测试完成清单**:
 
@@ -27,10 +27,17 @@
 - 监控页面数据格式不匹配 → 重写后端返回结构匹配前端期望的 key（qps, ragLatency, milvusQps 等）
 - LLMOps 页面 trace 字段缺失 → 添加 type, endTime, status 字段
 - Docker 构建缓存问题 → 创建 `Dockerfile.quick` 使用本地编译的 JAR
+- Next.js Turbopack 根路径问题 → 添加 `next.config.ts` 配置
 
-**下一步**:
-- 创建生产级 Docker 镜像（前后端合并，无需 IDE 即可 `docker run` 启动）
-- 验证 Docker 镜像独立运行能力
+**Docker 镜像打包**:
+- 前端镜像: `ehs-interview-frontend:latest` (63MB)
+- 后端镜像: `ehs-interview-java-backend:latest` (318MB)
+- 镜像打包: `demo/ehs-app-images.tar.gz` (186MB)
+- 一键启动脚本: `demo/start.sh` / `demo/stop.sh`
+
+**Git 提交记录**:
+- `ccd73df` - chore: finalize E2E testing
+- `ad20e63` - feat: add demo deployment package
 
 ---
 
@@ -83,16 +90,3 @@
 - 后端: Java 21 + Spring WebFlux + Actuator + Micrometer
 - AI: Python 3.11 + FastAPI + GraphRAG + vLLM + Milvus + Neo4j
 - 基础设施: Docker Compose + Prometheus + Grafana
-
----
-
-## 关机前检查清单
-
-- [x] 所有 13 个页面 E2E 测试通过
-- [x] 生产数据交互验证完成
-- [x] 前端服务恢复运行（Docker 容器）
-- [x] 后端服务健康（Actuator UP）
-- [x] 所有中间件服务正常
-- [ ] Docker 镜像打包（待完成）
-- [ ] Git 提交所有改动（待完成）
-- [ ] 3:00 关机执行（待完成）
