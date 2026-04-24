@@ -1,5 +1,6 @@
 package com.ehs.interfaces.controller;
 
+import com.ehs.infrastructure.gateway.KubernetesGateway;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -24,72 +25,20 @@ public class InfrastructureController {
             : "http://localhost:8001";
 
     private final RestClient restClient;
+    private final KubernetesGateway kubernetesGateway;
 
-    public InfrastructureController() {
+    public InfrastructureController(KubernetesGateway kubernetesGateway) {
         this.restClient = RestClient.builder().baseUrl(AI_SERVICE_URL).build();
+        this.kubernetesGateway = kubernetesGateway;
     }
 
     // ─── 基础设施状态 ─────────────────────────────────────────
 
     @GetMapping("/infra/k8s")
     public ResponseEntity<Map<String, Object>> k8sStatus() {
-        String now = DateTimeFormatter.ISO_INSTANT.format(Instant.now());
-        return ResponseEntity.ok(Map.of(
-                "pods", List.of(
-                        Map.of("name", "ehs-frontend-7d4f8b6c-xk2mn", "namespace", "app", "status", "Running", "restarts", 0, "cpu", "12m", "memory", "45Mi", "age", "2d"),
-                        Map.of("name", "ehs-java-backend-5c8d9f2b-p4jkl", "namespace", "app", "status", "Running", "restarts", 0, "cpu", "156m", "memory", "312Mi", "age", "2d"),
-                        Map.of("name", "ehs-ai-service-6b3a7e1d-qr8st", "namespace", "app", "status", "Running", "restarts", 0, "cpu", "234m", "memory", "2.1Gi", "age", "2d"),
-                        Map.of("name", "ehs-elasticsearch-0", "namespace", "infra", "status", "Running", "restarts", 0, "cpu", "312m", "memory", "890Mi", "age", "2d"),
-                        Map.of("name", "ehs-milvus-7f9e2c4a-uv5wx", "namespace", "infra", "status", "Running", "restarts", 0, "cpu", "198m", "memory", "1.5Gi", "age", "2d"),
-                        Map.of("name", "ehs-neo4j-0", "namespace", "infra", "status", "Running", "restarts", 0, "cpu", "87m", "memory", "623Mi", "age", "2d"),
-                        Map.of("name", "ehs-postgres-0", "namespace", "infra", "status", "Running", "restarts", 0, "cpu", "45m", "memory", "178Mi", "age", "2d"),
-                        Map.of("name", "ehs-redis-5d6e7f8a-yz1bc", "namespace", "infra", "status", "Running", "restarts", 0, "cpu", "5m", "memory", "8Mi", "age", "2d"),
-                        Map.of("name", "prometheus-0", "namespace", "monitoring", "status", "Running", "restarts", 0, "cpu", "67m", "memory", "456Mi", "age", "2d"),
-                        Map.of("name", "grafana-8c9d0e1f-de2fg", "namespace", "monitoring", "status", "Running", "restarts", 0, "cpu", "12m", "memory", "89Mi", "age", "2d")
-                ),
-                "resources", List.of(
-                        Map.of("name", "ehs-frontend", "type", "Deployment", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-java-backend", "type", "Deployment", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-ai-service", "type", "Deployment", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-elasticsearch", "type", "StatefulSet", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-milvus", "type", "Deployment", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-neo4j", "type", "StatefulSet", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-postgres", "type", "StatefulSet", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "prometheus", "type", "StatefulSet", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "grafana", "type", "Deployment", "replicas", "1/1", "status", "Ready")
-                ),
-                "dir_tree", List.of(
-                        Map.of("name", "infra/k8s", "type", "directory", "children", List.of(
-                                Map.of("name", "00-namespaces.yaml", "type", "file"),
-                                Map.of("name", "10-storage", "type", "directory", "children", List.of(
-                                        Map.of("name", "01-pvcs.yaml", "type", "file")
-                                )),
-                                Map.of("name", "20-infra", "type", "directory", "children", List.of(
-                                        Map.of("name", "elasticsearch.yaml", "type", "file"),
-                                        Map.of("name", "milvus.yaml", "type", "file"),
-                                        Map.of("name", "neo4j.yaml", "type", "file"),
-                                        Map.of("name", "redis.yaml", "type", "file")
-                                )),
-                                Map.of("name", "30-observability", "type", "directory", "children", List.of(
-                                        Map.of("name", "prometheus.yaml", "type", "file"),
-                                        Map.of("name", "grafana.yaml", "type", "file"),
-                                        Map.of("name", "mlflow.yaml", "type", "file"),
-                                        Map.of("name", "langfuse.yaml", "type", "file")
-                                )),
-                                Map.of("name", "40-app", "type", "directory", "children", List.of(
-                                        Map.of("name", "frontend.yaml", "type", "file"),
-                                        Map.of("name", "java-backend.yaml", "type", "file"),
-                                        Map.of("name", "ai-service.yaml", "type", "file")
-                                )),
-                                Map.of("name", "istio", "type", "directory", "children", List.of(
-                                        Map.of("name", "gateway.yaml", "type", "file"),
-                                        Map.of("name", "virtual-service.yaml", "type", "file"),
-                                        Map.of("name", "destination-rule.yaml", "type", "file"),
-                                        Map.of("name", "sidecar.yaml", "type", "file")
-                                ))
-                        ))
-                )
-        ));
+        // 从真实 K8s 集群获取数据
+        Map<String, Object> clusterData = kubernetesGateway.getK8sStatus();
+        return ResponseEntity.ok(clusterData);
     }
 
     @GetMapping("/infra/istio")
