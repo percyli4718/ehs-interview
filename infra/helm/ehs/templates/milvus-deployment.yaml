@@ -1,0 +1,130 @@
+{{/*
+Milvus Deployment + Service + PVC
+*/}}
+{{- if .Values.milvus.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "milvus" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "milvus") | nindent 4 }}
+    app.kubernetes.io/version: {{ .Values.milvus.image.tag | quote }}
+spec:
+  replicas: {{ .Values.milvus.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "milvus") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "milvus") | nindent 8 }}
+        {{- include "ehs.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Always
+      initContainers:
+        - name: wait-for-dependencies
+          image: busybox:1.36
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for etcd..."
+              until nc -z {{ include "ehs.serviceName" (dict "serviceName" "etcd" "context" $) }} {{ .Values.etcd.service.clientPort }}; do
+                echo "etcd not ready, waiting..."
+                sleep 3
+              done
+              echo "etcd ready"
+              echo "Waiting for minio..."
+              until nc -z {{ include "ehs.serviceName" (dict "serviceName" "minio" "context" $) }} {{ .Values.minio.service.apiPort }}; do
+                echo "minio not ready, waiting..."
+                sleep 3
+              done
+              echo "minio ready"
+      containers:
+        - name: milvus
+          image: "{{ .Values.milvus.image.repository }}:{{ .Values.milvus.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          ports:
+            - containerPort: {{ .Values.milvus.service.grpcPort }}
+              name: grpc
+              protocol: TCP
+            - containerPort: {{ .Values.milvus.service.metricsPort }}
+              name: metrics
+              protocol: TCP
+          env:
+            - name: ETCD_ENDPOINTS
+              value: "{{ include "ehs.serviceName" (dict "serviceName" "etcd" "context" $) }}:{{ .Values.etcd.service.clientPort }}"
+            - name: MINIO_ADDRESS
+              value: "{{ include "ehs.serviceName" (dict "serviceName" "minio" "context" $) }}:{{ .Values.minio.service.apiPort }}"
+          args:
+            - milvus
+            - run
+            - standalone
+          resources:
+            {{- toYaml .Values.milvus.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/milvus
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.milvus.service.metricsPort }}
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.milvus.service.metricsPort }}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "ehs.serviceName" (dict "serviceName" "milvus-data" "context" $) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "milvus" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "milvus") | nindent 4 }}
+spec:
+  type: {{ .Values.milvus.service.type }}
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "milvus") | nindent 4 }}
+  ports:
+    - name: grpc
+      port: {{ .Values.milvus.service.grpcPort }}
+      targetPort: {{ .Values.milvus.service.grpcPort }}
+      protocol: TCP
+    - name: metrics
+      port: {{ .Values.milvus.service.metricsPort }}
+      targetPort: {{ .Values.milvus.service.metricsPort }}
+      protocol: TCP
+{{- if .Values.milvus.storage.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "milvus-data" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "milvus") | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.milvus.storage.accessMode }}
+  storageClassName: {{ include "ehs.storageClass" . }}
+  resources:
+    requests:
+      storage: {{ .Values.milvus.storage.size }}
+{{- end }}
+{{- end }}

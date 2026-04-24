@@ -1,0 +1,35 @@
+{{/*
+EHS ConfigMap — Application Configuration
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ehs.fullname" . }}-config
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+data:
+  ES_URL: "http://{{ include "ehs.serviceName" (dict "serviceName" "elasticsearch" "context" $) }}.{{ include "ehs.namespace" . }}.svc.cluster.local:{{ .Values.elasticsearch.service.httpPort }}"
+  ES_INDEX: "ehs_documents"
+  ES_TIMEOUT: "30"
+  MILVUS_URI: "http://{{ include "ehs.serviceName" (dict "serviceName" "milvus" "context" $) }}.{{ include "ehs.namespace" . }}.svc.cluster.local:{{ .Values.milvus.service.grpcPort }}"
+  MILVUS_COLLECTION: "ehs_vectors"
+  MILVUS_TIMEOUT: "30"
+  NEO4J_URI: "bolt://{{ include "ehs.serviceName" (dict "serviceName" "neo4j-svc" "context" $) }}.{{ include "ehs.namespace" . }}.svc.cluster.local:{{ .Values.neo4j.service.boltPort }}"
+  NEO4J_USER: "neo4j"
+  NEO4J_DATABASE: "neo4j"
+  NEO4J_PLUGIN: "apoc"
+  POSTGRES_HOST: "{{ include "ehs.serviceName" (dict "serviceName" "postgres" "context" $) }}.{{ include "ehs.namespace" . }}.svc.cluster.local"
+  POSTGRES_PORT: {{ .Values.postgres.service.port | quote }}
+  POSTGRES_USER: "postgres"
+  POSTGRES_DB: "ehs"
+  REDIS_HOST: "{{ include "ehs.serviceName" (dict "serviceName" "redis" "context" $) }}.{{ include "ehs.namespace" . }}.svc.cluster.local"
+  REDIS_PORT: {{ .Values.redis.service.port | quote }}
+  RAGAS_PASS_THRESHOLD: "0.7"
+  RAGAS_MAX_CONTEXT: "5"
+  SERVER_HOST: "0.0.0.0"
+  SERVER_PORT: {{ .Values.aiService.service.httpPort | quote }}
+  AI_SERVICE_URL: "http://{{ include "ehs.serviceName" (dict "serviceName" "ai-service" "context" $) }}.{{ include "ehs.namespace" . }}.svc.cluster.local:{{ .Values.aiService.service.httpPort }}"
+  GRPC_AI_SERVICE_ADDRESS: "{{ include "ehs.serviceName" (dict "serviceName" "ai-service" "context" $) }}.{{ include "ehs.namespace" . }}.svc.cluster.local:{{ .Values.aiService.service.grpcPort }}"
+  LANGFUSE_URL: "http://{{ include "ehs.serviceName" (dict "serviceName" "langfuse" "context" $) }}.{{ include "ehs.namespace" . }}-monitoring.svc.cluster.local:{{ .Values.langfuse.service.port }}"
+  MLFLOW_TRACKING_URI: "http://{{ include "ehs.serviceName" (dict "serviceName" "mlflow" "context" $) }}.{{ include "ehs.namespace" . }}-monitoring.svc.cluster.local:{{ .Values.mlflow.service.port }}"

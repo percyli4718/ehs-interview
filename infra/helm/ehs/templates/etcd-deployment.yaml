@@ -1,0 +1,117 @@
+{{/*
+etcd Deployment + Service + PVC
+*/}}
+{{- if .Values.etcd.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "etcd" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "etcd") | nindent 4 }}
+    app.kubernetes.io/version: {{ .Values.etcd.image.tag | quote }}
+spec:
+  replicas: {{ .Values.etcd.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "etcd") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "etcd") | nindent 8 }}
+        {{- include "ehs.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: etcd
+          image: "{{ .Values.etcd.image.repository }}:{{ .Values.etcd.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          ports:
+            - containerPort: {{ .Values.etcd.service.clientPort }}
+              name: client
+              protocol: TCP
+            - containerPort: {{ .Values.etcd.service.peerPort }}
+              name: peer
+              protocol: TCP
+          env:
+            - name: ETCD_AUTO_COMPACTION_MODE
+              value: "revision"
+            - name: ETCD_AUTO_COMPACTION_RETENTION
+              value: "1000"
+            - name: ETCD_QUOTA_BACKEND_BYTES
+              value: "4294967296"
+          command:
+            - etcd
+            - --advertise-client-urls=http://{{ include "ehs.serviceName" (dict "serviceName" "etcd" "context" $) }}:{{ .Values.etcd.service.clientPort }}
+            - --listen-client-urls=http://0.0.0.0:{{ .Values.etcd.service.clientPort }}
+            - --data-dir=/etcd/data
+          resources:
+            {{- toYaml .Values.etcd.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /etcd
+          readinessProbe:
+            exec:
+              command:
+                - etcdctl
+                - endpoint
+                - health
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command:
+                - etcdctl
+                - endpoint
+                - health
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "ehs.serviceName" (dict "serviceName" "etcd-data" "context" $) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "etcd" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "etcd") | nindent 4 }}
+spec:
+  type: {{ .Values.etcd.service.type }}
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "etcd") | nindent 4 }}
+  ports:
+    - name: client
+      port: {{ .Values.etcd.service.clientPort }}
+      targetPort: {{ .Values.etcd.service.clientPort }}
+      protocol: TCP
+    - name: peer
+      port: {{ .Values.etcd.service.peerPort }}
+      targetPort: {{ .Values.etcd.service.peerPort }}
+      protocol: TCP
+{{- if .Values.etcd.storage.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "etcd-data" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "etcd") | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.etcd.storage.accessMode }}
+  storageClassName: {{ include "ehs.storageClass" . }}
+  resources:
+    requests:
+      storage: {{ .Values.etcd.storage.size }}
+{{- end }}
+{{- end }}

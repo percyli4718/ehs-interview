@@ -1,0 +1,46 @@
+EHS 智能安保决策中台 (EHS Intelligent Security Decision Platform)
+==========================================================
+
+Chart Version: {{ .Chart.Version }}
+App Version:   {{ .Chart.AppVersion }}
+
+Release Name: {{ .Release.Name }}
+Namespace:    {{ include "ehs.namespace" . }}
+
+Getting Started:
+  - Frontend:  kubectl port-forward -n {{ include "ehs.namespace" . }} svc/{{ include "ehs.serviceName" (dict "serviceName" "frontend" "context" $) }} 8080:80
+               http://localhost:8080
+
+  - Backend:   kubectl port-forward -n {{ include "ehs.namespace" . }} svc/{{ include "ehs.serviceName" (dict "serviceName" "java-backend" "context" $) }} 8081:{{ .Values.backend.service.port }}
+               http://localhost:8081/actuator/health
+
+  - AI Service: kubectl port-forward -n {{ include "ehs.namespace" . }} svc/{{ include "ehs.serviceName" (dict "serviceName" "ai-service" "context" $) }} 8000:{{ .Values.aiService.service.httpPort }}
+                http://localhost:8000/health
+
+Observability:
+  - LangFuse:  kubectl port-forward -n {{ include "ehs.namespace" . }}-monitoring svc/{{ include "ehs.serviceName" (dict "serviceName" "langfuse" "context" $) }} 3000:{{ .Values.langfuse.service.port }}
+               http://localhost:3000
+
+  - MLflow:    kubectl port-forward -n {{ include "ehs.namespace" . }}-monitoring svc/{{ include "ehs.serviceName" (dict "serviceName" "mlflow" "context" $) }} 5000:{{ .Values.mlflow.service.port }}
+               http://localhost:5000
+
+Infrastructure Services:
+{{- if .Values.elasticsearch.enabled }}
+  - Elasticsearch: kubectl port-forward -n {{ include "ehs.namespace" . }} svc/{{ include "ehs.serviceName" (dict "serviceName" "elasticsearch" "context" $) }} 9200:{{ .Values.elasticsearch.service.httpPort }}
+{{- end }}
+{{- if .Values.milvus.enabled }}
+  - Milvus:        kubectl port-forward -n {{ include "ehs.namespace" . }} svc/{{ include "ehs.serviceName" (dict "serviceName" "milvus" "context" $) }} 19530:{{ .Values.milvus.service.grpcPort }}
+{{- end }}
+{{- if .Values.neo4j.enabled }}
+  - Neo4j Browser: kubectl port-forward -n {{ include "ehs.namespace" . }} svc/{{ include "ehs.serviceName" (dict "serviceName" "neo4j-svc" "context" $) }} 7474:{{ .Values.neo4j.service.browserPort }}
+{{- end }}
+{{- if .Values.minio.enabled }}
+  - MinIO Console: kubectl port-forward -n {{ include "ehs.namespace" . }} svc/{{ include "ehs.serviceName" (dict "serviceName" "minio" "context" $) }} 9001:{{ .Values.minio.service.consolePort }}
+{{- end }}
+
+{{- if .Values.ingress.enabled }}
+Ingress:
+{{- range .Values.ingress.hosts }}
+  - https://{{ .host }}
+{{- end }}
+{{- end }}

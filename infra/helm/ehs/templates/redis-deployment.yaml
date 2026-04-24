@@ -1,0 +1,96 @@
+{{/*
+Redis Deployment + Service + PVC
+*/}}
+{{- if .Values.redis.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "redis" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "redis") | nindent 4 }}
+    app.kubernetes.io/version: {{ .Values.redis.image.tag | quote }}
+spec:
+  replicas: {{ .Values.redis.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "redis") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "redis") | nindent 8 }}
+        {{- include "ehs.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: redis
+          image: "{{ .Values.redis.image.repository }}:{{ .Values.redis.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          ports:
+            - containerPort: {{ .Values.redis.service.port }}
+              name: redis
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            exec:
+              command:
+                - redis-cli
+                - ping
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command:
+                - redis-cli
+                - ping
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "ehs.serviceName" (dict "serviceName" "redis-data" "context" $) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "redis" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "redis") | nindent 4 }}
+spec:
+  type: {{ .Values.redis.service.type }}
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "redis") | nindent 4 }}
+  ports:
+    - name: redis
+      port: {{ .Values.redis.service.port }}
+      targetPort: {{ .Values.redis.service.port }}
+      protocol: TCP
+{{- if .Values.redis.storage.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "redis-data" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "redis") | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.redis.storage.accessMode }}
+  storageClassName: {{ include "ehs.storageClass" . }}
+  resources:
+    requests:
+      storage: {{ .Values.redis.storage.size }}
+{{- end }}
+{{- end }}

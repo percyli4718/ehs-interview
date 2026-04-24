@@ -1,0 +1,53 @@
+{{/*
+vLLM Service Deployment + Service
+*/}}
+{{- if .Values.vllmService.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "vllm" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "vllm") | nindent 4 }}
+spec:
+  replicas: {{ .Values.vllmService.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "vllm") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "vllm") | nindent 8 }}
+        {{- include "ehs.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: vllm-service
+          image: "{{ .Values.vllmService.image.repository }}:{{ .Values.vllmService.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          ports:
+            - containerPort: {{ .Values.vllmService.service.port }}
+              name: http
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.vllmService.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "vllm" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "vllm") | nindent 4 }}
+spec:
+  type: {{ .Values.vllmService.service.type }}
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "vllm") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.vllmService.service.port }}
+      targetPort: {{ .Values.vllmService.service.port }}
+      protocol: TCP
+{{- end }}

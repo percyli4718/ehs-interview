@@ -1,0 +1,108 @@
+{{/*
+PostgreSQL Deployment + Service + PVC
+*/}}
+{{- if .Values.postgres.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "postgres" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "postgres") | nindent 4 }}
+    app.kubernetes.io/version: {{ .Values.postgres.image.tag | quote }}
+spec:
+  replicas: {{ .Values.postgres.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "postgres") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "postgres") | nindent 8 }}
+        {{- include "ehs.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: postgres
+          image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          ports:
+            - containerPort: {{ .Values.postgres.service.port }}
+              name: postgres
+              protocol: TCP
+          env:
+            - name: POSTGRES_USER
+              value: {{ .Values.postgres.env.POSTGRES_USER | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ehs.fullname" . }}-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              value: {{ .Values.postgres.env.POSTGRES_DB | quote }}
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - {{ .Values.postgres.env.POSTGRES_USER }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - {{ .Values.postgres.env.POSTGRES_USER }}
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "ehs.serviceName" (dict "serviceName" "postgres-data" "context" $) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "postgres" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "postgres") | nindent 4 }}
+spec:
+  type: {{ .Values.postgres.service.type }}
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "postgres") | nindent 4 }}
+  ports:
+    - name: postgres
+      port: {{ .Values.postgres.service.port }}
+      targetPort: {{ .Values.postgres.service.port }}
+      protocol: TCP
+{{- if .Values.postgres.storage.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "postgres-data" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "postgres") | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.postgres.storage.accessMode }}
+  storageClassName: {{ include "ehs.storageClass" . }}
+  resources:
+    requests:
+      storage: {{ .Values.postgres.storage.size }}
+{{- end }}
+{{- end }}

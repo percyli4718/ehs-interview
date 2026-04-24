@@ -1,0 +1,126 @@
+{{/*
+Neo4j Deployment + Service + PVC
+*/}}
+{{- if .Values.neo4j.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "neo4j" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "neo4j") | nindent 4 }}
+    app.kubernetes.io/version: {{ .Values.neo4j.image.tag | quote }}
+spec:
+  replicas: {{ .Values.neo4j.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "neo4j") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "neo4j") | nindent 8 }}
+        {{- include "ehs.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Always
+      initContainers:
+        - name: init-config
+          image: busybox:1.36
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          command: ['sh', '-c', 'echo "server.config.strict_validation.enabled=false" > /conf/neo4j.conf']
+          volumeMounts:
+            - name: config
+              mountPath: /conf
+      containers:
+        - name: neo4j
+          image: "{{ .Values.neo4j.image.repository }}:{{ .Values.neo4j.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          ports:
+            - containerPort: {{ .Values.neo4j.service.boltPort }}
+              name: bolt
+              protocol: TCP
+            - containerPort: {{ .Values.neo4j.service.browserPort }}
+              name: browser
+              protocol: TCP
+          env:
+            - name: NEO4J_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ehs.fullname" . }}-secrets
+                  key: NEO4J_AUTH
+            - name: NEO4J_PLUGINS
+              value: {{ .Values.neo4j.plugins | quote }}
+            - name: LANG
+              value: "C.UTF-8"
+            - name: LC_ALL
+              value: "C.UTF-8"
+          resources:
+            {{- toYaml .Values.neo4j.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /var/lib/neo4j/conf
+          readinessProbe:
+            httpGet:
+              path: /
+              port: {{ .Values.neo4j.service.browserPort }}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: {{ .Values.neo4j.service.browserPort }}
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "ehs.serviceName" (dict "serviceName" "neo4j-data" "context" $) }}
+        - name: config
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "neo4j-svc" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "neo4j") | nindent 4 }}
+spec:
+  type: {{ .Values.neo4j.service.type }}
+  clusterIP: None
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "neo4j") | nindent 4 }}
+  ports:
+    - name: bolt
+      port: {{ .Values.neo4j.service.boltPort }}
+      targetPort: {{ .Values.neo4j.service.boltPort }}
+      protocol: TCP
+    - name: browser
+      port: {{ .Values.neo4j.service.browserPort }}
+      targetPort: {{ .Values.neo4j.service.browserPort }}
+      protocol: TCP
+{{- if .Values.neo4j.storage.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "neo4j-data" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "neo4j") | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.neo4j.storage.accessMode }}
+  storageClassName: {{ include "ehs.storageClass" . }}
+  resources:
+    requests:
+      storage: {{ .Values.neo4j.storage.size }}
+{{- end }}
+{{- end }}

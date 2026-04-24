@@ -1,0 +1,355 @@
+# EHS 智能安保决策中台 - Helm Values
+
+# -- Global configuration
+global:
+  namespace: ehs
+  imagePullPolicy: IfNotPresent
+  storageClass: local-path
+
+# ============================================================
+# Application Services (Core)
+# ============================================================
+
+frontend:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ehs-frontend
+    tag: latest
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests:
+      memory: "64Mi"
+      cpu: "50m"
+    limits:
+      memory: "128Mi"
+      cpu: "200m"
+
+backend:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: infra-backend
+    tag: latest
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    requests:
+      memory: "1Gi"
+      cpu: "500m"
+    limits:
+      memory: "2Gi"
+      cpu: "2000m"
+  env:
+    GRPC_AI_SERVICE_ADDRESS: "ai-service:50051"
+    AI_SERVICE_URL: "http://ai-service:8000"
+
+aiService:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ehs-ai-service
+    tag: latest
+  service:
+    type: ClusterIP
+    httpPort: 8000
+    grpcPort: 50051
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+  env:
+    ES_URL: "http://elasticsearch:9200"
+    MILVUS_URI: "http://milvus:19530"
+    NEO4J_URI: "bolt://neo4j-svc:7687"
+    LANGFUSE_URL: "http://langfuse:3000"
+    LANGFUSE_ENABLED: "true"
+    OTEL_EXPORTER_OTLP_ENDPOINT: "http://tempo:4317"
+
+vllmService:
+  enabled: false
+  replicaCount: 1
+  image:
+    repository: vllm-service
+    tag: latest
+  service:
+    type: ClusterIP
+    port: 8000
+  resources:
+    requests:
+      memory: "4Gi"
+      cpu: "2"
+    limits:
+      memory: "8Gi"
+      cpu: "4"
+
+# ============================================================
+# Infrastructure Services
+# ============================================================
+
+elasticsearch:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: docker.elastic.co/elasticsearch/elasticsearch
+    tag: "8.11.0"
+  service:
+    type: ClusterIP
+    httpPort: 9200
+    transportPort: 9300
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "768Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+  storage:
+    enabled: true
+    size: 10Gi
+    accessMode: ReadWriteOnce
+  javaOpts: "-Xms512m -Xmx512m"
+
+milvus:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: milvusdb/milvus
+    tag: "v2.3.0"
+  service:
+    type: ClusterIP
+    grpcPort: 19530
+    metricsPort: 9091
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1536Mi"
+    limits:
+      cpu: "2"
+      memory: "2Gi"
+  storage:
+    enabled: true
+    size: 20Gi
+    accessMode: ReadWriteOnce
+
+neo4j:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: neo4j
+    tag: "5.14"
+  service:
+    type: ClusterIP
+    boltPort: 7687
+    browserPort: 7474
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "768Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+  storage:
+    enabled: true
+    size: 10Gi
+    accessMode: ReadWriteOnce
+  plugins: '["apoc"]'
+
+postgres:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: postgres
+    tag: "15"
+  service:
+    type: NodePort
+    port: 5432
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "1"
+      memory: "512Mi"
+  storage:
+    enabled: true
+    size: 10Gi
+    accessMode: ReadWriteOnce
+  env:
+    POSTGRES_USER: postgres
+    POSTGRES_DB: langfuse
+
+redis:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: redis
+    tag: 7-alpine
+  service:
+    type: ClusterIP
+    port: 6379
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "1"
+      memory: "256Mi"
+  storage:
+    enabled: true
+    size: 5Gi
+    accessMode: ReadWriteOnce
+
+minio:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: minio/minio
+    tag: RELEASE.2023-12-20T01-00-02Z
+  service:
+    type: ClusterIP
+    apiPort: 9000
+    consolePort: 9001
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "1"
+      memory: "512Mi"
+  storage:
+    enabled: true
+    size: 50Gi
+    accessMode: ReadWriteOnce
+
+etcd:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: quay.io/coreos/etcd
+    tag: v3.5.10
+  service:
+    type: ClusterIP
+    clientPort: 2379
+    peerPort: 2380
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "1"
+      memory: "512Mi"
+  storage:
+    enabled: true
+    size: 10Gi
+    accessMode: ReadWriteOnce
+
+# ============================================================
+# Observability Services
+# ============================================================
+
+langfuse:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: langfuse/langfuse
+    tag: latest
+  service:
+    type: NodePort
+    port: 3000
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "256Mi"
+    limits:
+      cpu: "1"
+      memory: "512Mi"
+  env:
+    DATABASE_URL: "postgresql://postgres:ehs123456@postgres:5432/langfuse"
+    SALT: "mysalt"
+    ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+    NEXTAUTH_URL: "http://localhost:3000"
+
+mlflow:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ghcr.io/mlflow/mlflow
+    tag: v2.17.0
+  service:
+    type: NodePort
+    port: 5000
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "512Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+  env:
+    MLFLOW_TRACKING_URI: "http://mlflow:5000"
+    BACKEND_STORE_URI: "postgresql+psycopg2://postgres:ehs123456@postgres:5432/mlflow"
+    ARTIFACT_ROOT: "/mlruns"
+
+clickhouse:
+  enabled: false
+  replicaCount: 1
+  image:
+    repository: clickhouse/clickhouse-server
+    tag: latest
+  service:
+    type: ClusterIP
+    httpPort: 8123
+    nativePort: 9000
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1"
+      memory: "2Gi"
+  storage:
+    enabled: true
+    size: 20Gi
+    accessMode: ReadWriteOnce
+
+# ============================================================
+# Secrets
+# ============================================================
+
+secrets:
+  neo4jAuth: "neo4j/ehs123456"
+  neo4jPassword: "ehs123456"
+  postgresPassword: "ehs123456"
+  langfusePublicKey: "placeholder-pk"
+  langfuseSecretKey: "placeholder-sk"
+  langfuseSalt: "ehs-salt-2026"
+  langfuseEncryptionKey: "0000000000000000000000000000000000000000000000000000000000000000"
+  langfuseSecret: "ehs-langfuse-secret-2026"
+  langfuseNextauthSecret: "ehs-langfuse-nextauth-2026"
+  minioRootUser: "minioadmin"
+  minioRootPassword: "minioadmin"
+  grafanaAdminPassword: "ehs123456"
+
+# ============================================================
+# Ingress
+# ============================================================
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  hosts:
+    - host: ehs.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+          service: frontend
+          port: 80
+  tls: []

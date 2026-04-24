@@ -1,0 +1,131 @@
+{{/*
+Elasticsearch ConfigMap + Deployment + Service + PVC
+*/}}
+{{- if .Values.elasticsearch.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "elasticsearch" "context" $) }}-config
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "elasticsearch") | nindent 4 }}
+data:
+  elasticsearch.yml: |
+    cluster.name: ehs
+    network.host: 0.0.0.0
+    discovery.type: single-node
+    xpack.security.enabled: "false"
+    xpack.security.enrollment.enabled: "false"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "elasticsearch" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "elasticsearch") | nindent 4 }}
+    app.kubernetes.io/version: {{ .Values.elasticsearch.image.tag | quote }}
+spec:
+  replicas: {{ .Values.elasticsearch.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "elasticsearch") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "elasticsearch") | nindent 8 }}
+        {{- include "ehs.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: elasticsearch
+          image: "{{ .Values.elasticsearch.image.repository }}:{{ .Values.elasticsearch.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          ports:
+            - containerPort: {{ .Values.elasticsearch.service.httpPort }}
+              name: http
+              protocol: TCP
+            - containerPort: {{ .Values.elasticsearch.service.transportPort }}
+              name: transport
+              protocol: TCP
+          env:
+            - name: discovery.type
+              value: "single-node"
+            - name: xpack.security.enabled
+              value: "false"
+            - name: xpack.security.enrollment.enabled
+              value: "false"
+            - name: ES_JAVA_OPTS
+              value: {{ .Values.elasticsearch.javaOpts | quote }}
+          resources:
+            {{- toYaml .Values.elasticsearch.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/elasticsearch/data
+            - name: config
+              mountPath: /usr/share/elasticsearch/config/elasticsearch.yml
+              subPath: elasticsearch.yml
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health
+              port: {{ .Values.elasticsearch.service.httpPort }}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /_cluster/health
+              port: {{ .Values.elasticsearch.service.httpPort }}
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "ehs.serviceName" (dict "serviceName" "elasticsearch-data" "context" $) }}
+        - name: config
+          configMap:
+            name: {{ include "ehs.serviceName" (dict "serviceName" "elasticsearch" "context" $) }}-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "elasticsearch" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "elasticsearch") | nindent 4 }}
+spec:
+  type: {{ .Values.elasticsearch.service.type }}
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "elasticsearch") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.elasticsearch.service.httpPort }}
+      targetPort: {{ .Values.elasticsearch.service.httpPort }}
+      protocol: TCP
+    - name: transport
+      port: {{ .Values.elasticsearch.service.transportPort }}
+      targetPort: {{ .Values.elasticsearch.service.transportPort }}
+      protocol: TCP
+{{- if .Values.elasticsearch.storage.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "elasticsearch-data" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "elasticsearch") | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.elasticsearch.storage.accessMode }}
+  storageClassName: {{ include "ehs.storageClass" . }}
+  resources:
+    requests:
+      storage: {{ .Values.elasticsearch.storage.size }}
+{{- end }}
+{{- end }}

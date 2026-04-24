@@ -1,0 +1,100 @@
+{{/*
+AI Service Deployment
+*/}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "ai-service" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "ai-service") | nindent 4 }}
+    component: ai
+spec:
+  replicas: {{ .Values.aiService.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "ai-service") | nindent 6 }}
+      component: ai
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "ai-service") | nindent 8 }}
+        component: ai
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.aiService.service.httpPort | quote }}
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: ai-service
+          image: "{{ .Values.aiService.image.repository }}:{{ .Values.aiService.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          command: ["python", "-m", "uvicorn", "ai_service.server:app", "--host", "0.0.0.0", "--port", {{ .Values.aiService.service.httpPort | quote }}]
+          ports:
+            - containerPort: {{ .Values.aiService.service.httpPort }}
+              name: http
+            - containerPort: {{ .Values.aiService.service.grpcPort }}
+              name: grpc
+          env:
+            - name: ES_URL
+              value: {{ .Values.aiService.env.ES_URL | quote }}
+            - name: MILVUS_URI
+              value: {{ .Values.aiService.env.MILVUS_URI | quote }}
+            - name: NEO4J_URI
+              value: {{ .Values.aiService.env.NEO4J_URI | quote }}
+            - name: LANGFUSE_URL
+              value: {{ .Values.aiService.env.LANGFUSE_URL | quote }}
+            - name: LANGFUSE_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ehs.fullname" . }}-secrets
+                  key: LANGFUSE_PUBLIC_KEY
+            - name: LANGFUSE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ehs.fullname" . }}-secrets
+                  key: LANGFUSE_SECRET_KEY
+            - name: LANGFUSE_ENABLED
+              value: {{ .Values.aiService.env.LANGFUSE_ENABLED | quote }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.aiService.env.OTEL_EXPORTER_OTLP_ENDPOINT | quote }}
+          resources:
+            {{- toYaml .Values.aiService.resources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.aiService.service.httpPort }}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.aiService.service.httpPort }}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+---
+{{/*
+AI Service
+*/}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "ai-service" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "ai-service") | nindent 4 }}
+spec:
+  type: {{ .Values.aiService.service.type }}
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "ai-service") | nindent 4 }}
+    component: ai
+  ports:
+    - port: {{ .Values.aiService.service.httpPort }}
+      targetPort: {{ .Values.aiService.service.httpPort }}
+      name: http
+      protocol: TCP
+    - port: {{ .Values.aiService.service.grpcPort }}
+      targetPort: {{ .Values.aiService.service.grpcPort }}
+      name: grpc
+      protocol: TCP

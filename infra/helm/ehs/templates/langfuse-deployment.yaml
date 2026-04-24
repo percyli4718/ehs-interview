@@ -1,0 +1,98 @@
+{{/*
+LangFuse Deployment + Service
+*/}}
+{{- if .Values.langfuse.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "langfuse" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}-monitoring
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "langfuse") | nindent 4 }}
+    app.kubernetes.io/version: {{ .Values.langfuse.image.tag | quote }}
+spec:
+  replicas: {{ .Values.langfuse.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "langfuse") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "langfuse") | nindent 8 }}
+        {{- include "ehs.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Always
+      initContainers:
+        - name: wait-for-postgres
+          image: busybox:1.36
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for postgres..."
+              until nc -z {{ include "ehs.serviceName" (dict "serviceName" "postgres" "context" $) }}.{{ include "ehs.namespace" . }} {{ .Values.postgres.service.port }}; do
+                echo "postgres not ready, waiting..."
+                sleep 3
+              done
+              echo "postgres ready"
+      containers:
+        - name: langfuse
+          image: "{{ .Values.langfuse.image.repository }}:{{ .Values.langfuse.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          ports:
+            - containerPort: {{ .Values.langfuse.service.port }}
+              name: http
+              protocol: TCP
+          env:
+            - name: DATABASE_URL
+              value: {{ .Values.langfuse.env.DATABASE_URL | quote }}
+            - name: SALT
+              value: {{ .Values.langfuse.env.SALT | quote }}
+            - name: ENCRYPTION_KEY
+              value: {{ .Values.langfuse.env.ENCRYPTION_KEY | quote }}
+            - name: NEXTAUTH_URL
+              value: {{ .Values.langfuse.env.NEXTAUTH_URL | quote }}
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ehs.fullname" . }}-secrets
+                  key: LANGFUSE_NEXTAUTH_SECRET
+          resources:
+            {{- toYaml .Values.langfuse.resources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: {{ .Values.langfuse.service.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: {{ .Values.langfuse.service.port }}
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "langfuse" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}-monitoring
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "langfuse") | nindent 4 }}
+spec:
+  type: {{ .Values.langfuse.service.type }}
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "langfuse") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.langfuse.service.port }}
+      targetPort: {{ .Values.langfuse.service.port }}
+      protocol: TCP
+{{- end }}

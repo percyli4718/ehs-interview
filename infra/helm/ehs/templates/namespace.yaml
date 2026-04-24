@@ -1,0 +1,19 @@
+{{/*
+EHS Namespaces
+*/}}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ include "ehs.namespace" . }}
+  labels:
+    name: {{ include "ehs.namespace" . }}
+    {{- include "ehs.labels" . | nindent 4 }}
+    istio-injection: enabled
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ include "ehs.namespace" . }}-monitoring
+  labels:
+    name: {{ include "ehs.namespace" . }}-monitoring
+    {{- include "ehs.labels" . | nindent 4 }}

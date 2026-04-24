@@ -1,0 +1,75 @@
+{{/*
+Java Backend Deployment
+*/}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "java-backend" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.labels" . | nindent 4 }}
+    {{- include "ehs.componentLabels" (dict "component" "java-backend") | nindent 4 }}
+    component: api
+spec:
+  replicas: {{ .Values.backend.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ehs.componentLabels" (dict "component" "java-backend") | nindent 6 }}
+      component: api
+  template:
+    metadata:
+      labels:
+        {{- include "ehs.componentLabels" (dict "component" "java-backend") | nindent 8 }}
+        component: api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.backend.service.port | quote }}
+        prometheus.io/path: "/actuator/prometheus"
+    spec:
+      containers:
+        - name: java-backend
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ include "ehs.imagePullPolicy" . }}
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: GRPC_AI_SERVICE_ADDRESS
+              value: {{ .Values.backend.env.GRPC_AI_SERVICE_ADDRESS | quote }}
+            - name: AI_SERVICE_URL
+              value: {{ .Values.backend.env.AI_SERVICE_URL | quote }}
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 120
+            periodSeconds: 30
+---
+{{/*
+Java Backend Service
+*/}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ehs.serviceName" (dict "serviceName" "java-backend" "context" $) }}
+  namespace: {{ include "ehs.namespace" . }}
+  labels:
+    {{- include "ehs.componentLabels" (dict "component" "java-backend") | nindent 4 }}
+spec:
+  type: {{ .Values.backend.service.type }}
+  selector:
+    {{- include "ehs.componentLabels" (dict "component" "java-backend") | nindent 4 }}
+    component: api
+  ports:
+    - port: {{ .Values.backend.service.port }}
+      targetPort: 8080
+      name: http
+      protocol: TCP
