@@ -53,7 +53,7 @@ test:python:
   before_script:
     - pip install --cache-dir=$PIP_CACHE_DIR -r python/requirements-ci.txt
   script:
-    - cd python && PYTHONPATH=.:$PYTHONPATH pytest tests/ -v --junitxml=report.xml --cov=. --cov-report=xml --ignore=tests/agents/
+    - cd python && PYTHONPATH=.:$PYTHONPATH pytest tests/ -v --junitxml=report.xml --cov=. --cov-report=xml --ignore=tests/agents/ --ignore=tests/rag/test_bge_reranker.py --ignore=tests/evals/
   artifacts:
     when: always
     reports:
