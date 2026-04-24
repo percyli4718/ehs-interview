@@ -103,11 +103,85 @@ jobs:
           retention-days: 30
 
   # ──────────────────────────────────────────────────────────────────
-  # Job 4: 构建 Docker 镜像
+  # Job 4: 安全扫描
+  # ──────────────────────────────────────────────────────────────────
+  security:
+    name: Security Scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Trivy filesystem scan on source code
+      - name: Run Trivy vulnerability scanner (source code)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          exit-code: '1'
+          severity: 'CRITICAL,HIGH'
+
+      # Upload SARIF to GitHub code scanning
+      - name: Upload Trivy scan results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+      # Python dependency audit
+      - name: Python dependency audit
+        run: |
+          cd python
+          pip install pip-audit
+          pip-audit --requirement requirements.txt --format json > pip-audit-results.json || true
+          # Count vulnerabilities
+          VULN_COUNT=$(cat pip-audit-results.json | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('vulns',[])))" 2>/dev/null || echo "0")
+          echo "Python vulnerabilities: $VULN_COUNT"
+          if [ "$VULN_COUNT" -gt 0 ]; then
+            echo "::warning::Found $VULN_COUNT Python dependency vulnerabilities. See pip-audit-results.json"
+            cat pip-audit-results.json
+          fi
+        continue-on-error: true
+
+      # Java dependency audit
+      - name: Java dependency audit
+        run: |
+          cd backend
+          mvn org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=9 || true
+        continue-on-error: true
+
+  # ──────────────────────────────────────────────────────────────────
+  # Job 5: 质量门禁
+  # ──────────────────────────────────────────────────────────────────
+  quality-gate:
+    name: Quality Gate
+    needs: [test, ragas-eval, agent-eval, security]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Check test results
+        run: |
+          echo "Checking quality gate results..."
+          FAILED=""
+          if [ "${{ needs.test.result }}" != "success" ]; then FAILED="$FAILED UnitTests"; fi
+          if [ "${{ needs.ragas-eval.result }}" != "success" ]; then FAILED="$FAILED RagasEval"; fi
+          if [ "${{ needs.agent-eval.result }}" != "success" ]; then FAILED="$FAILED AgentEval"; fi
+          if [ "${{ needs.security.result }}" != "success" ]; then FAILED="$FAILED Security"; fi
+          if [ -n "$FAILED" ]; then
+            echo "::error::Quality gate FAILED! Failed jobs:$FAILED"
+            echo "Fix the issues above before proceeding with the build."
+            exit 1
+          else
+            echo "All quality checks passed!"
+          fi
+
+  # ──────────────────────────────────────────────────────────────────
+  # Job 6: 构建 Docker 镜像
   # ──────────────────────────────────────────────────────────────────
   build:
     runs-on: ubuntu-latest
-    needs: [test, ragas-eval, agent-eval]
+    needs: quality-gate
     if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
