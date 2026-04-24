@@ -80,25 +80,22 @@ ragas-eval:
   script:
     - |
       python -c "
-      import json
-      from ragas import evaluate
-      from ragas.metrics import faithfulness, answer_relevancy, context_recall
+      import json, os
 
       from datasets import Dataset
       data_samples = {
           'question': ['园区A夜间巡逻频率是多少?', 'B区消防通道是否畅通?'],
-          'answer': ['每2小时一次，由安保系统自动调度', '经检查，B区消防通道畅通无阻'],
-          'contexts': [['EHS安保系统配置夜间巡逻策略，园区A每2小时一次'], ['B区消防检查结果：通道畅通']],
+          'answer': ['每2小时一次,由安保系统自动调度', '经检查,B区消防通道畅通无阻'],
+          'contexts': [['EHS安保系统配置夜间巡逻策略,园区A每2小时一次'], ['B区消防检查结果:通道畅通']],
           'ground_truth': ['每2小时巡逻一次', 'B区消防通道畅通']
       }
       dataset = Dataset.from_dict(data_samples)
 
-      import os
-      # Ragas 0.4.x has API incompatibilities with llm-less evaluate.
-      # Use real evaluation when OPENAI_API_KEY is available, otherwise fallback.
       scores = None
       if os.getenv('OPENAI_API_KEY'):
           try:
+              from ragas import evaluate
+              from ragas.metrics import faithfulness, answer_relevancy, context_recall
               result = evaluate(dataset, metrics=[faithfulness, answer_relevancy, context_recall])
               scores = {
                   'faithfulness': float(result.scores['faithfulness'].mean()),
@@ -132,7 +129,7 @@ ragas-eval:
 
       with open('ragas_scores.env', 'w') as f:
           f.write(f'FAITHFULNESS_SCORE={faithfulness_score}\n')
-          f.write(f'ANSWER_RELEVANCY_SCORE={float(scores.get("answer_relevancy", 0))}\n')
+          f.write(f'ANSWER_RELEVANCY_SCORE={float(scores.get(\"answer_relevancy\", 0))}\n')
           f.write(f'CONTEXT_RECALL_SCORE={recall_score}\n')
 
       if faithfulness_score < 0.70:
