@@ -1,0 +1,6 @@
+# Test-specific dependencies
+-r requirements.txt
+
+# Coverage
+pytest-cov>=4.1.0
+coverage>=7.3.0
