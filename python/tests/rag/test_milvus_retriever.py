@@ -89,9 +89,9 @@ async def test_milvus_connection_failure():
     mock_model.encode.return_value = [0.1] * 1024
     retriever._model = mock_model
 
-    # 连接失败应该返回空列表
-    results = await retriever.search("测试", top_k=5)
-    assert results == []
+    # 连接失败时 search 会抛出异常
+    with pytest.raises(Exception, match="连接失败"):
+        await retriever.search("测试", top_k=5)
 
 
 @pytest.mark.asyncio

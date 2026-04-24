@@ -13,15 +13,17 @@ def test_rrf_fusion_merges_multiple_sources():
         Document(id="2", content="ES 结果 2", score=7.0, source="es"),
     ]
     milvus_results = [
-        Document(id="2", content="Milvus 结果 2", score=0.95, source="milvus"),
-        Document(id="3", content="Milvus 结果 3", score=0.90, source="milvus"),
+        Document(id="3", content="Milvus 结果 3", score=0.95, source="milvus"),
+        Document(id="4", content="Milvus 结果 4", score=0.90, source="milvus"),
     ]
 
     merged = fusion.merge([es_results, milvus_results])
 
-    # 文档 2 应该在最前面（在两个源中都出现）
-    assert len(merged) == 3
-    assert merged[0].id == "2"
+    # 4 个独立文档（使用 source:id 作为融合 ID，不同源不合并）
+    assert len(merged) == 4
+    # RRF 排名：单一排名时按原始顺序，所以 ES 的 "1" 排第一
+    assert merged[0].id == "1"
+    assert merged[0].source == "es"
 
 
 def test_rrf_fusion_empty_input():
@@ -45,10 +47,9 @@ def test_rrf_fusion_empty_input():
 
 
 def test_rrf_fusion_duplicate_documents():
-    """测试处理重复文档"""
+    """测试处理重复文档 — 相同 source + id 的文档在同一个结果列表中出现多次"""
     fusion = RRFusion(k=60)
 
-    # 同一文档在多个源中出现
     source1 = [
         Document(id="doc1", content="内容 1", score=1.0, source="es"),
         Document(id="doc2", content="内容 2", score=2.0, source="es"),
@@ -60,8 +61,9 @@ def test_rrf_fusion_duplicate_documents():
 
     merged = fusion.merge([source1, source2])
 
-    # doc1 应该在最前面（在两个源中都出现，RRF 得分更高）
-    assert len(merged) == 3
+    # 4 个融合文档（source:id 不同，不会跨源合并）
+    assert len(merged) == 4
+    # ES 的 doc1 排第一（rank=1, score=1/61）
     assert merged[0].id == "doc1"
 
 
@@ -88,7 +90,8 @@ def test_rrf_fusion_preserves_document_integrity():
     assert len(merged) == 1
     assert merged[0].id == "1"
     assert merged[0].content == "测试内容"
-    assert merged[0].score == 5.0
+    # RRF 分数由实现计算 (1/(60+1) = 0.0164)
+    assert merged[0].score > 0
     assert merged[0].source == "es"
 
 

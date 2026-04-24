@@ -11,9 +11,9 @@ class TestHealthCheck:
     @pytest.mark.asyncio
     async def test_health_check_all_healthy(self):
         """测试所有服务健康"""
-        with patch('ai_service.health.check_elasticsearch', new_callable=AsyncMock, return_value=True), \
-             patch('ai_service.health.check_milvus', new_callable=AsyncMock, return_value=True), \
-             patch('ai_service.health.check_neo4j', new_callable=AsyncMock, return_value=True):
+        with patch('ai_service.health.check.check_elasticsearch', new_callable=AsyncMock, return_value=True), \
+             patch('ai_service.health.check.check_milvus', new_callable=AsyncMock, return_value=True), \
+             patch('ai_service.health.check.check_neo4j', new_callable=AsyncMock, return_value=True):
 
             from ai_service.health import health_check
 
@@ -28,9 +28,9 @@ class TestHealthCheck:
     @pytest.mark.asyncio
     async def test_health_check_degraded(self):
         """测试降级状态"""
-        with patch('ai_service.health.check_elasticsearch', new_callable=AsyncMock, return_value=True), \
-             patch('ai_service.health.check_milvus', new_callable=AsyncMock, return_value=False), \
-             patch('ai_service.health.check_neo4j', new_callable=AsyncMock, return_value=True):
+        with patch('ai_service.health.check.check_elasticsearch', new_callable=AsyncMock, return_value=True), \
+             patch('ai_service.health.check.check_milvus', new_callable=AsyncMock, return_value=False), \
+             patch('ai_service.health.check.check_neo4j', new_callable=AsyncMock, return_value=True):
 
             from ai_service.health import health_check
 
@@ -42,9 +42,9 @@ class TestHealthCheck:
     @pytest.mark.asyncio
     async def test_health_check_all_unhealthy(self):
         """测试所有服务不健康"""
-        with patch('ai_service.health.check_elasticsearch', new_callable=AsyncMock, return_value=False), \
-             patch('ai_service.health.check_milvus', new_callable=AsyncMock, return_value=False), \
-             patch('ai_service.health.check_neo4j', new_callable=AsyncMock, return_value=False):
+        with patch('ai_service.health.check.check_elasticsearch', new_callable=AsyncMock, return_value=False), \
+             patch('ai_service.health.check.check_milvus', new_callable=AsyncMock, return_value=False), \
+             patch('ai_service.health.check.check_neo4j', new_callable=AsyncMock, return_value=False):
 
             from ai_service.health import health_check
 
@@ -91,16 +91,14 @@ class TestCheckMilvus:
         mock_client.list_collections = MagicMock(return_value=[])
         mock_client.close = MagicMock()
 
-        with patch('pymilvus.MilvusClient', return_value=mock_client):
-            # Milvus 使用同步客户端
-            with patch('asyncio.get_event_loop') as mock_loop:
-                mock_executor = AsyncMock(return_value=[])
-                mock_loop.return_value.run_in_executor = mock_executor
+        def create_mock_client(*args, **kwargs):
+            return mock_client
 
-                from ai_service.health import check_milvus
+        with patch('pymilvus.MilvusClient', side_effect=create_mock_client):
+            from ai_service.health import check_milvus
 
-                result = await check_milvus()
-                assert result is True
+            result = await check_milvus()
+            assert result is True
 
     @pytest.mark.asyncio
     async def test_check_milvus_failure(self):

@@ -21,7 +21,7 @@ class TestESConfig:
             from ai_service.config import ESConfig
 
             config = ESConfig()
-            assert config.url == "http://localhost:9200"
+            assert config.url == "http://elasticsearch:9200"
             assert config.index == "ehs_documents"
             assert config.timeout == 30
 
@@ -54,7 +54,7 @@ class TestMilvusConfig:
             from ai_service.config import MilvusConfig
 
             config = MilvusConfig()
-            assert config.uri == "http://localhost:19530"
+            assert config.uri == "http://milvus:19530"
             assert config.collection == "ehs_vectors"
             assert config.timeout == 30
 
@@ -86,7 +86,7 @@ class TestNeo4jConfig:
             from ai_service.config import Neo4jConfig
 
             config = Neo4jConfig()
-            assert config.uri == "bolt://localhost:7687"
+            assert config.uri == "bolt://neo4j:7687"
             assert config.user == "neo4j"
             assert config.password == "ehs123456"
             assert config.database == "neo4j"
