@@ -51,7 +51,7 @@ test:python:
   stage: test
   image: python:3.11-slim
   before_script:
-    - pip install --cache-dir=$PIP_CACHE_DIR -r python/requirements-test.txt
+    - pip install --cache-dir=$PIP_CACHE_DIR -r python/requirements-ci.txt
   script:
     - cd python && PYTHONPATH=.:$PYTHONPATH pytest tests/ -v --junitxml=report.xml --cov=. --cov-report=xml --ignore=tests/agents/
   artifacts:
