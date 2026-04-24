@@ -12,6 +12,7 @@ import ArchLlmops from './pages/ArchLlmops';
 import ArchEvals from './pages/ArchEvals';
 import ArchPrompts from './pages/ArchPrompts';
 import ArchMlflow from './pages/ArchMlflow';
+import ArchPromptEvolution from './pages/ArchPromptEvolution';
 import HealthVllm from './pages/HealthVllm';
 
 const ArchRoutes: React.FC = () => {
@@ -27,6 +28,7 @@ const ArchRoutes: React.FC = () => {
       <Route path="evals" element={<ArchEvals />} />
       <Route path="mlflow" element={<ArchMlflow />} />
       <Route path="prompts" element={<ArchPrompts />} />
+      <Route path="prompt-evolution" element={<ArchPromptEvolution />} />
       <Route path="*" element={<Navigate to="/arch/compare" replace />} />
     </Routes>
   );
@@ -46,6 +48,7 @@ const NavBar: React.FC = () => {
     { path: '/arch/evals', label: 'RAG 评估' },
     { path: '/arch/mlflow', label: 'MLflow 实验' },
     { path: '/arch/prompts', label: 'Prompt 管理' },
+    { path: '/arch/prompt-evolution', label: 'Prompt 自进化' },
   ];
 
   const isArchActive = location.pathname.startsWith('/arch');

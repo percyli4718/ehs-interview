@@ -10,6 +10,7 @@ const navItems = [
   { path: '/arch/llmops', label: 'LLMOps', icon: '🤖' },
   { path: '/arch/evals', label: 'RAG 评估', icon: '🔍' },
   { path: '/arch/mlflow', label: 'MLflow 实验', icon: '🧪' },
+  { path: '/arch/prompt-evolution', label: 'Prompt 自进化', icon: '🧬' },
 ];
 
 interface ArchLayoutProps {
