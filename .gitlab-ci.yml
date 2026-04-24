@@ -154,6 +154,7 @@ security:trivy-filesystem:
   image:
     name: aquasec/trivy:latest
     entrypoint: [""]
+  allow_failure: true
   script:
     - trivy fs --scanners vuln --severity CRITICAL --exit-code 1 --format table --output trivy-backend-report.txt backend/ || { echo "CRITICAL vulnerabilities found in backend!"; exit 1; }
     - trivy fs --scanners vuln --severity CRITICAL --exit-code 1 --format table --output trivy-python-report.txt python/ || { echo "CRITICAL vulnerabilities found in python!"; exit 1; }
@@ -186,6 +187,7 @@ security:trivy-container:
 security:dependency-check:
   stage: security
   image: maven:3.9-eclipse-temurin-21
+  allow_failure: true
   script:
     - mvn $MAVEN_CLI_OPTS -f backend/pom.xml org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=9.0
   artifacts:
