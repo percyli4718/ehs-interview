@@ -39,6 +39,59 @@ interface MonitoringResponse {
 
 type TimeRange = '1h' | '6h' | '24h' | '7d';
 
+interface MetricDescription {
+  name: string;
+  description: string;
+  threshold: string;
+  healthyRange: string;
+  unit: string;
+}
+
+const metricDescriptions: Record<string, MetricDescription> = {
+  javaQPS: {
+    name: 'QPS (每秒请求数)',
+    description: 'Java 后端每秒处理的请求数，反映系统吞吐量',
+    threshold: '< 500',
+    healthyRange: '200-400',
+    unit: 'req/s',
+  },
+  javaP99Latency: {
+    name: 'HTTP P99 延迟',
+    description: '99% 的 HTTP 请求延迟上限，反映最差用户体验',
+    threshold: '> 5s',
+    healthyRange: '< 2s',
+    unit: 'ms',
+  },
+  ragLatency: {
+    name: 'RAG 检索延迟',
+    description: 'RAG 检索从查询到返回结果的端到端延迟，包含三路召回、RRF 融合和 BGE 重排序的总耗时',
+    threshold: 'P99 > 60s',
+    healthyRange: 'P50 < 3s, P99 < 10s',
+    unit: 'ms',
+  },
+  vectorDbQps: {
+    name: 'Milvus QPS',
+    description: 'Milvus 向量数据库每秒查询数，反映向量检索负载',
+    threshold: '> 500',
+    healthyRange: '100-300',
+    unit: 'qps',
+  },
+  istioSuccessRate: {
+    name: 'Istio 请求成功率',
+    description: '通过 Istio 服务网格的请求成功率，反映整体服务可用性',
+    threshold: '< 99%',
+    healthyRange: '99.5%+',
+    unit: '%',
+  },
+  ragasScores: {
+    name: 'Ragas 评估指标',
+    description: 'LLM 生成质量评估：Faithfulness(忠实度)、Context Recall(上下文召回率)、Context Precision(上下文精确度)、Answer Relevance(回答相关性)',
+    threshold: '各指标 < 0.6',
+    healthyRange: '0.7+',
+    unit: 'score',
+  },
+};
+
 // ─── Main Component ─────────────────────────────────────────────────
 
 const ArchMonitoring: React.FC = () => {
@@ -97,7 +150,7 @@ const ArchMonitoring: React.FC = () => {
         <>
           {/* Chart Grid */}
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-            <ChartCard title="服务 QPS">
+            <ChartCard title="服务 QPS" metricInfo={metricDescriptions.javaQPS}>
               <ResponsiveContainer width="100%" height={160}>
                 <AreaChart data={slice(data.javaMetrics.qps)}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -109,7 +162,7 @@ const ArchMonitoring: React.FC = () => {
               </ResponsiveContainer>
             </ChartCard>
 
-            <ChartCard title="Java P99 延迟 (ms)">
+            <ChartCard title="Java P99 延迟 (ms)" metricInfo={metricDescriptions.javaP99Latency}>
               <ResponsiveContainer width="100%" height={160}>
                 <LineChart data={slice(data.javaMetrics.httpLatencyP99)}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -121,7 +174,7 @@ const ArchMonitoring: React.FC = () => {
               </ResponsiveContainer>
             </ChartCard>
 
-            <ChartCard title="AI RAG 延迟 (ms)">
+            <ChartCard title="AI RAG 延迟 (ms)" metricInfo={metricDescriptions.ragLatency}>
               <ResponsiveContainer width="100%" height={160}>
                 <LineChart data={slice(data.aiMetrics.ragLatency)}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -133,7 +186,7 @@ const ArchMonitoring: React.FC = () => {
               </ResponsiveContainer>
             </ChartCard>
 
-            <ChartCard title="向量库 QPS">
+            <ChartCard title="向量库 QPS" metricInfo={metricDescriptions.vectorDbQps}>
               <ResponsiveContainer width="100%" height={160}>
                 <BarChart data={slice(data.vectorDbMetrics.milvusQps)}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -145,7 +198,7 @@ const ArchMonitoring: React.FC = () => {
               </ResponsiveContainer>
             </ChartCard>
 
-            <ChartCard title="Istio 成功率 (%)">
+            <ChartCard title="Istio 成功率 (%)" metricInfo={metricDescriptions.istioSuccessRate}>
               <ResponsiveContainer width="100%" height={160}>
                 <AreaChart data={slice(data.istioMetrics.successRate)}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
@@ -157,7 +210,7 @@ const ArchMonitoring: React.FC = () => {
               </ResponsiveContainer>
             </ChartCard>
 
-            <ChartCard title="Ragas 评分">
+            <ChartCard title="Ragas 评分" metricInfo={metricDescriptions.ragasScores}>
               <ResponsiveContainer width="100%" height={160}>
                 <LineChart data={[
                   { name: 'Faithfulness', value: data.ragasMetrics.faithfulness.slice(-1)[0]?.value || 0 },
@@ -229,9 +282,30 @@ const ArchMonitoring: React.FC = () => {
   );
 };
 
-const ChartCard: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+const MetricInfo: React.FC<{ info: MetricDescription }> = ({ info }) => (
+  <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-xs">
+    <div className="flex items-start gap-1.5">
+      <span className="text-gray-400 shrink-0">📊</span>
+      <div className="flex-1 min-w-0">
+        <div className="font-medium text-gray-700">{info.name} — {info.description}</div>
+        <div className="text-gray-400 mt-0.5">
+          阈值: <span className="text-gray-600">{info.threshold}</span>
+          {' | '}正常: <span className="text-green-600">{info.healthyRange}</span>
+          {' | '}单位: <span className="text-gray-600">{info.unit}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
+const ChartCard: React.FC<{ title: string; metricInfo?: MetricDescription; children: React.ReactNode }> = ({
+  title,
+  metricInfo,
+  children,
+}) => (
   <div className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
     <div className="px-4 py-2.5 border-b border-gray-100 text-sm font-medium text-gray-700">{title}</div>
+    {metricInfo && <MetricInfo info={metricInfo} />}
     <div className="p-3">{children}</div>
   </div>
 );
