@@ -12,7 +12,9 @@ import ArchLlmops from './pages/ArchLlmops';
 import ArchEvals from './pages/ArchEvals';
 import ArchPrompts from './pages/ArchPrompts';
 import ArchMlflow from './pages/ArchMlflow';
+import MLOpsRegistry from './pages/MLOpsRegistry';
 import ArchPromptEvolution from './pages/ArchPromptEvolution';
+import LLMOpsCost from './pages/LLMOpsCost';
 import DevSecOpsPipeline from './pages/DevSecOpsPipeline';
 import HealthVllm from './pages/HealthVllm';
 
@@ -28,8 +30,10 @@ const ArchRoutes: React.FC = () => {
       <Route path="llmops" element={<ArchLlmops />} />
       <Route path="evals" element={<ArchEvals />} />
       <Route path="mlflow" element={<ArchMlflow />} />
+      <Route path="mlops/registry" element={<MLOpsRegistry />} />
       <Route path="prompts" element={<ArchPrompts />} />
       <Route path="prompt-evolution" element={<ArchPromptEvolution />} />
+      <Route path="llmops/cost" element={<LLMOpsCost />} />
       <Route path="devsecops" element={<DevSecOpsPipeline />} />
       <Route path="*" element={<Navigate to="/arch/compare" replace />} />
     </Routes>
@@ -47,8 +51,10 @@ const NavBar: React.FC = () => {
     { path: '/arch/istio', label: 'Istio 网格' },
     { path: '/arch/monitoring', label: '监控告警' },
     { path: '/arch/llmops', label: 'LLMOps' },
+    { path: '/arch/llmops/cost', label: 'LLMOps 成本与 ROI' },
     { path: '/arch/evals', label: 'RAG 评估' },
     { path: '/arch/mlflow', label: 'MLflow 实验' },
+    { path: '/arch/mlops/registry', label: 'MLOps 模型注册表' },
     { path: '/arch/prompts', label: 'Prompt 管理' },
     { path: '/arch/prompt-evolution', label: 'Prompt 自进化' },
     { path: '/arch/devsecops', label: 'DevSecOps' },

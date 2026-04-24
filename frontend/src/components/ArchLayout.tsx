@@ -10,7 +10,9 @@ const navItems = [
   { path: '/arch/llmops', label: 'LLMOps', icon: '🤖' },
   { path: '/arch/evals', label: 'RAG 评估', icon: '🔍' },
   { path: '/arch/mlflow', label: 'MLflow 实验', icon: '🧪' },
+  { path: '/arch/mlops/registry', label: 'MLOps 模型注册表', icon: '📋' },
   { path: '/arch/prompt-evolution', label: 'Prompt 自进化', icon: '🧬' },
+  { path: '/arch/llmops/cost', label: '成本与 ROI', icon: '💰' },
 ];
 
 interface ArchLayoutProps {
