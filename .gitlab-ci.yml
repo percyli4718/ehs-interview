@@ -53,7 +53,7 @@ test:python:
   before_script:
     - pip install --cache-dir=$PIP_CACHE_DIR -r python/requirements-test.txt
   script:
-    - cd python && PYTHONPATH=$PYTHONPATH pytest tests/ -v --junitxml=report.xml --cov=. --cov-report=xml
+    - cd python && PYTHONPATH=.:$PYTHONPATH pytest tests/ -v --junitxml=report.xml --cov=. --cov-report=xml
   artifacts:
     when: always
     reports:
