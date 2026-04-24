@@ -162,4 +162,36 @@
 | 7 | 后端真实数据 API（LangFuse/MLflow/K8s/LLMOps） | 待执行 |
 | 8 | 前端 DevSecOps Pipeline Dashboard | 待执行 |
 | 9 | 前端 LLMOps Cost & ROI Dashboard | 待执行 |
-| 10 | 前端 MLOps Model Registry | 待执行 |
+| 10 | 前端 MLOps Model Registry | 已完成 |
+
+---
+
+## 4. 三柱一体可编排管理平台（已完成）
+
+**状态**: ✅ 全部完成 (commit `b49d1fc`)
+
+**后端操作端点 (27 个)**:
+
+| Controller | 端点数 | 说明 |
+|-----------|--------|------|
+| DevSecOpsController | 18 | GitLab CI(3) + Helm(4) + K8s(5) + ArgoCD(4) + 配置(2) |
+| MLOpsController | 6 | 训练启停(2) + 模型提升/部署(2) + 评估触发(1) + 实验对比(1) |
+| LLMOpsController 增强 | 3 | 评估触发 + Prompt 更新 + 成本告警 |
+
+**前端可操作页面 (3 个)**:
+
+| 页面 | Tab 数 | 核心交互 |
+|------|--------|---------|
+| DevSecOpsPipeline | 5 | 触发/取消流水线、Helm 升级/回滚、K8s 扩缩/日志、ArgoCD 同步、质量门禁配置 |
+| MLOpsRegistry | 4 | 启动训练/停止、模型注册/部署/回退、实验雷达图对比、评估中心 |
+| LLMOpsCost | 4 | 成本仪表盘、Trace 筛选探索器、Prompt 编辑+版本历史、成本告警 |
+
+**GitLab CI/CD 基础设施**:
+
+- `docker-compose.yml` 新增 GitLab CE + Runner（内存限制 4G）
+- `.gitlab-ci.yml` 8 stage 流水线：test → ragas-eval → security → build → train → register → llm-eval → deploy
+- 安全门禁：Trivy SAST/容器扫描、OWASP 依赖扫描（CRITICAL 阻断）
+- RAG 质量门禁：Faithfulness ≥ 0.7、Recall ≥ 0.6
+- MLOps 集成：QLoRA 训练、GitLab Model Registry + MLflow 同步
+- LLMOps 集成：Ragas 评估、LangFuse 成本导出、MR comment 回写
+- CD：ArgoCD 自动同步 deploy 分支 Helm chart 变更
