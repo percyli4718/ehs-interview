@@ -1,0 +1,74 @@
+---
+- name: Check if Headlamp is already installed
+  ansible.builtin.command: >
+    kubectl get deployment headlamp -n headlamp
+  register: headlamp_check
+  failed_when: false
+  changed_when: false
+  become: false
+
+- name: Set Headlamp installed fact
+  ansible.builtin.set_fact:
+    headlamp_already_installed: "{{ headlamp_check.rc == 0 }}"
+
+- name: Display Headlamp installation status
+  ansible.builtin.debug:
+    msg: "Headlamp is {{ 'already' if headlamp_already_installed else 'not' }} installed"
+
+- name: Add Headlamp Helm repository
+  kubernetes.core.helm_repository:
+    name: headlamp
+    repo_url: https://headlamp-k8s.github.io/headlamp/
+  when: not headlamp_already_installed
+
+- name: Create headlamp namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: headlamp
+    state: present
+  when: not headlamp_already_installed
+
+- name: Install Headlamp via Helm
+  kubernetes.core.helm:
+    name: headlamp
+    chart_ref: headlamp/headlamp
+    release_namespace: headlamp
+    create_namespace: true
+    wait: true
+    values:
+      clusterMode:
+        authType: kubeconfig
+      config:
+        inCluster: false
+  when: not headlamp_already_installed
+
+- name: Create NodePort service for Headlamp
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: headlamp-nodeport
+        namespace: headlamp
+      spec:
+        type: NodePort
+        selector:
+          app.kubernetes.io/instance: headlamp
+          app.kubernetes.io/name: headlamp
+        ports:
+          - port: 80
+            targetPort: 443
+            nodePort: 31080
+            protocol: TCP
+            name: https
+  when: not headlamp_already_installed
+
+- name: Display Headlamp access URL
+  ansible.builtin.debug:
+    msg: |
+      Headlamp is now accessible at:
+        - NodePort: http://localhost:31080
+        - Port-forward: kubectl port-forward -n headlamp svc/headlamp 8080:443
+        - Then open: http://localhost:8080

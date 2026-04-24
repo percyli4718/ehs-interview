@@ -1,0 +1,76 @@
+---
+- name: Check if MetalLB is already installed
+  ansible.builtin.command: >
+    kubectl get deployment controller -n metallb-system
+  register: metallb_check
+  failed_when: false
+  changed_when: false
+  become: false
+
+- name: Set MetalLB installed fact
+  ansible.builtin.set_fact:
+    metallb_already_installed: "{{ metallb_check.rc == 0 }}"
+
+- name: Display MetalLB installation status
+  ansible.builtin.debug:
+    msg: "MetalLB is {{ 'already' if metallb_already_installed else 'not' }} installed"
+
+- name: Add MetalLB Helm repository
+  kubernetes.core.helm_repository:
+    name: metallb
+    repo_url: https://metallb.github.io/metallb
+  when: not metallb_already_installed
+
+- name: Install MetalLB via Helm
+  kubernetes.core.helm:
+    name: metallb
+    chart_ref: metallb/metallb
+    release_namespace: metallb-system
+    create_namespace: true
+    wait: true
+  when: not metallb_already_installed
+
+- name: Wait for MetalLB CRDs to be available
+  ansible.builtin.command: >
+    kubectl get crd ipaddresspools.metallb.io
+  register: crd_check
+  retries: 30
+  delay: 5
+  until: crd_check.rc == 0
+  changed_when: false
+  failed_when: crd_check.rc != 0
+  when: not metallb_already_installed
+
+- name: Configure MetalLB IPAddressPool
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: metallb.io/v1beta1
+      kind: IPAddressPool
+      metadata:
+        name: default-pool
+        namespace: metallb-system
+      spec:
+        addresses:
+          - 192.168.1.240-192.168.1.250
+  when: not metallb_already_installed
+
+- name: Configure MetalLB L2Advertisement
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: metallb.io/v1beta1
+      kind: L2Advertisement
+      metadata:
+        name: default-advertisement
+        namespace: metallb-system
+      spec:
+        ipAddressPools:
+          - default-pool
+  when: not metallb_already_installed
+
+- name: Display MetalLB status
+  ansible.builtin.debug:
+    msg: |
+      MetalLB is installed with IP range: 192.168.1.240-192.168.1.250
+      Adjust the IPAddressPool addresses to match your local network range.

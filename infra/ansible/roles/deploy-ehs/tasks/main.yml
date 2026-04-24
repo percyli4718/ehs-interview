@@ -1,0 +1,85 @@
+---
+- name: Check if EHS Helm chart exists
+  ansible.builtin.stat:
+    path: "{{ playbook_dir }}/../../infra/helm/ehs/Chart.yaml"
+  register: helm_chart_stat
+
+- name: Fail if Helm chart does not exist
+  ansible.builtin.fail:
+    msg: "EHS Helm chart not found at infra/helm/ehs/Chart.yaml. Run the Helm chart generation first."
+  when: not helm_chart_stat.stat.exists
+
+- name: Check if EHS namespace exists
+  ansible.builtin.command: >
+    kubectl get namespace ehs
+  register: ehs_ns_check
+  failed_when: false
+  changed_when: false
+  become: false
+
+- name: Set EHS namespace exists fact
+  ansible.builtin.set_fact:
+    ehs_ns_exists: "{{ ehs_ns_check.rc == 0 }}"
+
+- name: Check if EHS release is already deployed
+  ansible.builtin.command: >
+    helm status ehs -n ehs
+  register: ehs_release_check
+  failed_when: false
+  changed_when: false
+  become: false
+
+- name: Set EHS already deployed fact
+  ansible.builtin.set_fact:
+    ehs_already_deployed: "{{ ehs_release_check.rc == 0 }}"
+
+- name: Display EHS deployment status
+  ansible.builtin.debug:
+    msg: "EHS is {{ 'already' if ehs_already_deployed else 'not' }} deployed"
+
+- name: Deploy EHS application via Helm
+  kubernetes.core.helm:
+    name: ehs
+    chart_ref: "{{ playbook_dir }}/../../infra/helm/ehs/"
+    release_namespace: ehs
+    create_namespace: true
+    wait: true
+    timeout: "5m"
+    values:
+      global:
+        environment: dev
+  when: not ansible_check_mode
+
+- name: Wait for all EHS pods to be ready
+  ansible.builtin.command: >
+    kubectl wait --for=condition=ready pods -l app.kubernetes.io/part-of=ehs -n ehs --timeout=300s
+  register: pod_wait
+  retries: 6
+  delay: 15
+  until: pod_wait.rc == 0
+  changed_when: false
+  failed_when: pod_wait.rc != 0
+  when: not ansible_check_mode
+
+- name: Get EHS services
+  ansible.builtin.command: >
+    kubectl get services -n ehs
+  register: ehs_services
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Display EHS services
+  ansible.builtin.debug:
+    var: ehs_services.stdout_lines
+  when: not ansible_check_mode
+
+- name: Display EHS access URLs
+  ansible.builtin.debug:
+    msg: |
+      EHS Application is deployed to the 'ehs' namespace.
+      Access URLs:
+        - Frontend: kubectl port-forward -n ehs svc/ehs-frontend 3000:3000
+          Then open: http://localhost:3000
+        - Backend API: kubectl port-forward -n ehs svc/ehs-backend 8080:8080
+          Then open: http://localhost:8080/api/health
+        - Headlamp Dashboard: http://localhost:31080

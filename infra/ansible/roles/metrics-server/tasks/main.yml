@@ -1,0 +1,50 @@
+---
+- name: Check if Metrics Server is already installed
+  ansible.builtin.command: >
+    kubectl get deployment metrics-server -n kube-system
+  register: metrics_check
+  failed_when: false
+  changed_when: false
+  become: false
+
+- name: Set Metrics Server installed fact
+  ansible.builtin.set_fact:
+    metrics_already_installed: "{{ metrics_check.rc == 0 }}"
+
+- name: Display Metrics Server installation status
+  ansible.builtin.debug:
+    msg: "Metrics Server is {{ 'already' if metrics_already_installed else 'not' }} installed"
+
+- name: Add Metrics Server Helm repository
+  kubernetes.core.helm_repository:
+    name: metrics-server
+    repo_url: https://kubernetes-sigs.github.io/metrics-server/
+  when: not metrics_already_installed
+
+- name: Install Metrics Server via Helm
+  kubernetes.core.helm:
+    name: metrics-server
+    chart_ref: metrics-server/metrics-server
+    release_namespace: kube-system
+    wait: true
+    values:
+      args:
+        - --kubelet-insecure-tls
+        - --kubelet-preferred-address-types=InternalIP,Hostname,ExternalIP
+  when: not metrics_already_installed
+
+- name: Verify Metrics Server is running
+  ansible.builtin.command: >
+    kubectl top nodes
+  register: metrics_output
+  retries: 30
+  delay: 10
+  until: metrics_output.rc == 0
+  changed_when: false
+  failed_when: metrics_output.rc != 0
+  when: not metrics_already_installed
+
+- name: Display Metrics Server status
+  ansible.builtin.debug:
+    var: metrics_output.stdout_lines
+  when: not metrics_already_installed and not ansible_check_mode

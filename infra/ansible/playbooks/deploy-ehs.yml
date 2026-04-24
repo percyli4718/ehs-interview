@@ -1,0 +1,6 @@
+---
+- name: Deploy EHS Application
+  hosts: k3s_servers
+  become: yes
+  roles:
+    - deploy-ehs
