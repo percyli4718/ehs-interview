@@ -21,7 +21,7 @@ variables:
   MAVEN_CLI_OPTS: "--batch-mode --errors --fail-at-end"
   MAVEN_OPTS: "-Dmaven.repo.local=/data/maven"
   PYTHON_VERSION: "3.11"
-  LOCAL_REGISTRY: "172.18.0.18:5000"
+  LOCAL_REGISTRY: "localhost:5000"
   HELM_CHART_PATH: "infra/helm/ehs"
   DEPLOY_BRANCH: "deploy"
   PIP_CACHE_DIR: "/data/pip-cache"
@@ -198,12 +198,9 @@ build:frontend:
   stage: build
   image: $LOCAL_REGISTRY/docker:latest
   allow_failure: true
-  services:
-    - name: $LOCAL_REGISTRY/docker:dind
-      alias: docker
   needs: ["test:java", "test:python"]
   script:
-    # 使用本地 registry，无需 docker login
+    # Socket-mounted Docker daemon — no dind service needed
     - docker build -t $LOCAL_REGISTRY/frontend:$CI_COMMIT_SHORT_SHA -t $LOCAL_REGISTRY/frontend:latest frontend/
     - docker push $LOCAL_REGISTRY/frontend:$CI_COMMIT_SHORT_SHA
     - docker push $LOCAL_REGISTRY/frontend:latest
@@ -214,9 +211,6 @@ build:backend:
   stage: build
   image: $LOCAL_REGISTRY/docker:latest
   allow_failure: true
-  services:
-    - name: $LOCAL_REGISTRY/docker:dind
-      alias: docker
   needs: ["test:java", "test:python"]
   script:
     - docker build -t $LOCAL_REGISTRY/backend:$CI_COMMIT_SHORT_SHA -t $LOCAL_REGISTRY/backend:latest backend/
@@ -394,7 +388,7 @@ llm-eval:ragas:
 
 llm-eval:mr-comment:
   stage: llm-eval
-  image: alpine:latest
+  image: $LOCAL_REGISTRY/alpine:latest
   needs: ["llm-eval:ragas"]
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'

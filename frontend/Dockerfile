@@ -1,5 +1,5 @@
 # EHS Frontend - Build stage
-FROM node:20-alpine AS builder
+FROM localhost:5000/node:20-alpine AS builder
 
 # 使用阿里云 Alpine 镜像源
 RUN sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|g' /etc/apk/repositories
@@ -14,7 +14,7 @@ COPY . .
 RUN npm run build
 
 # Production stage with Nginx
-FROM nginx:alpine
+FROM localhost:5000/nginx:alpine
 
 # Copy custom nginx config
 COPY nginx.conf /etc/nginx/conf.d/default.conf

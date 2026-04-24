@@ -1,7 +1,7 @@
 # EHS Java Backend Service - Multi-stage build
 
 # ============ 构建阶段 ============
-FROM maven:3.9-eclipse-temurin-21 AS builder
+FROM localhost:5000/maven:3.9-eclipse-temurin-21 AS builder
 
 WORKDIR /app
 
@@ -18,7 +18,7 @@ COPY src/ ./src/
 RUN mvn clean package -DskipTests -B -s /data/maven/settings.xml -Dmaven.repo.local=/data/maven
 
 # ============ 运行阶段 ============
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM localhost:5000/eclipse-temurin:21-jre-alpine AS runtime
 
 WORKDIR /app
 
