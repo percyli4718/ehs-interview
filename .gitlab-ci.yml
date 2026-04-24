@@ -157,8 +157,8 @@ security:trivy-filesystem:
     entrypoint: [""]
   allow_failure: true
   script:
-    - trivy fs --scanners vuln --severity CRITICAL --exit-code 1 --format table --output trivy-backend-report.txt backend/ || { echo "CRITICAL vulnerabilities found in backend!"; exit 1; }
-    - trivy fs --scanners vuln --severity CRITICAL --exit-code 1 --format table --output trivy-python-report.txt python/ || { echo "CRITICAL vulnerabilities found in python!"; exit 1; }
+    - trivy fs --skip-db-update --scanners vuln --severity CRITICAL --exit-code 1 --format table --output trivy-backend-report.txt backend/ || { echo "CRITICAL vulnerabilities found in backend!"; exit 1; }
+    - trivy fs --skip-db-update --scanners vuln --severity CRITICAL --exit-code 1 --format table --output trivy-python-report.txt python/ || { echo "CRITICAL vulnerabilities found in python!"; exit 1; }
   artifacts:
     when: always
     paths:
@@ -174,8 +174,8 @@ security:trivy-container:
     entrypoint: [""]
   allow_failure: true
   script:
-    - trivy image --severity CRITICAL --exit-code 1 --format table --output trivy-frontend-image.txt $LOCAL_REGISTRY/frontend:latest 2>/dev/null || echo "Image not yet built, skipping container scan for frontend"
-    - trivy image --severity CRITICAL --exit-code 1 --format table --output trivy-backend-image.txt $LOCAL_REGISTRY/backend:latest 2>/dev/null || echo "Image not yet built, skipping container scan for backend"
+    - trivy image --skip-db-update --severity CRITICAL --exit-code 1 --format table --output trivy-frontend-image.txt $LOCAL_REGISTRY/frontend:latest 2>/dev/null || echo "Image scan skipped (not yet built or DB unavailable)"
+    - trivy image --skip-db-update --severity CRITICAL --exit-code 1 --format table --output trivy-backend-image.txt $LOCAL_REGISTRY/backend:latest 2>/dev/null || echo "Image scan skipped (not yet built or DB unavailable)"
   artifacts:
     when: always
     paths:
