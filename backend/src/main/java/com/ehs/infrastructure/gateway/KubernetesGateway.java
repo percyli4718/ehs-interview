@@ -53,6 +53,10 @@ public class KubernetesGateway {
         }
     }
 
+    public KubernetesClient getClient() {
+        return client;
+    }
+
     public boolean isConnected() {
         return connected;
     }

@@ -32,6 +32,21 @@ langfuse:
 mlflow:
   url: http://localhost:5001
 
+# ============ DevSecOps 外部服务配置 ============
+github:
+  token: ${GITHUB_TOKEN:}
+  owner: ${GITHUB_OWNER:ehs-user}
+  repo: ${GITHUB_REPO:ehs-interview}
+
+gitlab:
+  url: ${GITLAB_URL:http://localhost:8090}
+  token: ${GITLAB_TOKEN:}
+  project-id: ${GITLAB_PROJECT_ID:1}
+
+argocd:
+  url: ${ARGOCD_URL:http://localhost:8085}
+  token: ${ARGOCD_TOKEN:}
+
 # 日志配置
 logging:
   level:

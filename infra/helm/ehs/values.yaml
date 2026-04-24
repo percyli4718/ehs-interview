@@ -14,7 +14,7 @@ frontend:
   enabled: true
   replicaCount: 1
   image:
-    repository: ehs-frontend
+    repository: registry.gitlab.local:5050/ehs/ehs-frontend
     tag: latest
   service:
     type: ClusterIP
@@ -31,7 +31,7 @@ backend:
   enabled: true
   replicaCount: 2
   image:
-    repository: infra-backend
+    repository: registry.gitlab.local:5050/ehs/ehs-backend
     tag: latest
   service:
     type: ClusterIP
@@ -336,6 +336,19 @@ secrets:
   minioRootUser: "minioadmin"
   minioRootPassword: "minioadmin"
   grafanaAdminPassword: "ehs123456"
+
+# ============================================================
+# Container Registry — 镜像仓库地址 + Tag
+# CI/CD 流水线自动更新 tag (deploy stage)
+# ============================================================
+
+image:
+  backend:
+    repository: registry.gitlab.local:5050/ehs/ehs-backend
+    tag: latest
+  frontend:
+    repository: registry.gitlab.local:5050/ehs/ehs-frontend
+    tag: latest
 
 # ============================================================
 # Ingress

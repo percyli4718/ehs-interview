@@ -7,6 +7,10 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -22,8 +26,11 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * LLMOps Aggregation Controller - combines LangFuse + MLflow + local Ragas eval data.
@@ -44,6 +51,9 @@ public class LLMOpsController {
     private final WebClient langfuseClient;
     private final WebClient mlflowClient;
     private final Path ragasReportPath;
+    private final Path promptsDir;
+    private final Path costAlertsPath;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     public LLMOpsController(
             @Value("${langfuse.url:http://localhost:3001}") String langfuseUrl,
@@ -67,6 +77,9 @@ public class LLMOpsController {
                 .build();
 
         this.ragasReportPath = Paths.get("output/ragas_eval_report.json");
+        this.promptsDir = Paths.get("output/prompts");
+        this.costAlertsPath = Paths.get("backend/config/llmops-cost-alerts.json");
+        this.objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
     }
 
     private String buildBasicAuth(String publicKey, String secretKey) {
@@ -272,6 +285,292 @@ public class LLMOpsController {
                 "latency_by_type", latencyByTypeSummary,
                 "timestamp", LocalDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
         ));
+    }
+
+    // ─── Evaluation ───────────────────────────────────────────────
+
+    /**
+     * Trigger a Ragas evaluation job.
+     * POST /api/llmops/eval/trigger
+     */
+    @PostMapping("/eval/trigger")
+    public ResponseEntity<Map<String, Object>> triggerEval(@RequestBody Map<String, Object> request) {
+        String evalId = UUID.randomUUID().toString();
+        LocalDateTime startedAt = LocalDateTime.now(ZoneOffset.UTC);
+
+        @SuppressWarnings("unchecked")
+        List<String> metrics = (List<String>) request.getOrDefault("metrics", List.of());
+        String dataset = (String) request.getOrDefault("dataset", "default");
+        String llmModel = (String) request.getOrDefault("llm_model", "qwen3.5-omni-plus");
+        String embeddingModel = (String) request.getOrDefault("embedding_model", "bge-m3");
+
+        // Run Python eval script asynchronously
+        CompletableFuture.runAsync(() -> {
+            try {
+                // Write eval config for the Python script to consume
+                Path evalConfigDir = Paths.get("output/eval_configs");
+                Files.createDirectories(evalConfigDir);
+                Path evalConfigFile = evalConfigDir.resolve(evalId + ".json");
+
+                Map<String, Object> evalConfig = new LinkedHashMap<>();
+                evalConfig.put("eval_id", evalId);
+                evalConfig.put("dataset", dataset);
+                evalConfig.put("metrics", metrics);
+                evalConfig.put("llm_model", llmModel);
+                evalConfig.put("embedding_model", embeddingModel);
+                evalConfig.put("started_at", startedAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+
+                objectMapper.writerWithDefaultPrettyPrinter().writeValue(evalConfigFile.toFile(), evalConfig);
+
+                // Build the Python command with environment variables for config
+                List<String> command = new ArrayList<>();
+                command.add("python");
+                command.add("-m");
+                command.add("ai_service.rag.eval");
+                command.add("--config");
+                command.add(evalConfigFile.toString());
+
+                ProcessBuilder pb = new ProcessBuilder(command);
+                pb.directory(Paths.get(".").toAbsolutePath().toFile());
+                pb.redirectErrorStream(true);
+                pb.environment().put("RAGAS_EVAL_ID", evalId);
+                pb.environment().put("RAGAS_DATASET", dataset);
+                pb.environment().put("RAGAS_LLM_MODEL", llmModel);
+                pb.environment().put("RAGAS_EMBEDDING_MODEL", embeddingModel);
+                pb.environment().put("RAGAS_METRICS", String.join(",", metrics));
+
+                logger.info("Starting Ragas eval {} with command: {}", evalId, command);
+                Process process = pb.start();
+
+                // Wait for process to complete (with timeout)
+                boolean finished = process.waitFor(600, java.util.concurrent.TimeUnit.SECONDS);
+
+                Path reportPath = Paths.get("output/ragas_eval_latest.json");
+                if (finished && process.exitValue() == 0) {
+                    logger.info("Ragas eval {} completed successfully", evalId);
+                    if (Files.exists(reportPath)) {
+                        String reportJson = Files.readString(reportPath);
+                        Map<String, Object> report = objectMapper.readValue(reportJson, Map.class);
+                        report.put("eval_id", evalId);
+                        report.put("completed_at", LocalDateTime.now(ZoneOffset.UTC)
+                                .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+                        objectMapper.writerWithDefaultPrettyPrinter()
+                                .writeValue(reportPath.toFile(), report);
+                    }
+                } else {
+                    logger.warn("Ragas eval {} failed or timed out (exit={})", evalId,
+                            finished ? process.exitValue() : -1);
+                    // Write failure record
+                    Map<String, Object> failure = new LinkedHashMap<>();
+                    failure.put("eval_id", evalId);
+                    failure.put("status", finished ? "failed" : "timeout");
+                    failure.put("exit_code", finished ? process.exitValue() : null);
+                    failure.put("completed_at", LocalDateTime.now(ZoneOffset.UTC)
+                            .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+                    objectMapper.writerWithDefaultPrettyPrinter()
+                            .writeValue(reportPath.toFile(), failure);
+                }
+            } catch (Exception e) {
+                logger.error("Ragas eval {} threw exception: {}", evalId, e.getMessage());
+                try {
+                    Path reportPath = Paths.get("output/ragas_eval_latest.json");
+                    Map<String, Object> failure = new LinkedHashMap<>();
+                    failure.put("eval_id", evalId);
+                    failure.put("status", "error");
+                    failure.put("error", e.getMessage());
+                    failure.put("completed_at", LocalDateTime.now(ZoneOffset.UTC)
+                            .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+                    objectMapper.writerWithDefaultPrettyPrinter()
+                            .writeValue(reportPath.toFile(), failure);
+                } catch (IOException ioe) {
+                    logger.error("Failed to write failure record for eval {}: {}", evalId, ioe.getMessage());
+                }
+            }
+        });
+
+        // Return immediately with eval_id
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("eval_id", evalId);
+        response.put("status", "running");
+        response.put("metrics", metrics);
+        response.put("started_at", startedAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+
+        return ResponseEntity.status(202).body(response);
+    }
+
+    // ─── Prompt Management ────────────────────────────────────────
+
+    /**
+     * Update or create a prompt template.
+     * PUT /api/llmops/prompts/{id}
+     */
+    @PutMapping("/prompts/{id}")
+    public ResponseEntity<Map<String, Object>> updatePrompt(
+            @PathVariable String id,
+            @RequestBody Map<String, Object> request) {
+        try {
+            Path promptDir = promptsDir.resolve(id);
+            Path promptFile = promptDir.resolve("current.json");
+            Path historyFile = promptDir.resolve("history.json");
+
+            // Create directories if not exist
+            Files.createDirectories(promptDir);
+
+            // Read existing prompt or create new
+            Map<String, Object> existingPrompt = null;
+            int currentVersion = 0;
+            List<Map<String, Object>> history = new ArrayList<>();
+
+            if (Files.exists(promptFile)) {
+                String existingJson = Files.readString(promptFile);
+                existingPrompt = objectMapper.readValue(existingJson, Map.class);
+                currentVersion = (int) ((Number) existingPrompt.getOrDefault("version", 0)).intValue();
+            }
+
+            if (Files.exists(historyFile)) {
+                String historyJson = Files.readString(historyFile);
+                history = objectMapper.readValue(historyJson,
+                        objectMapper.getTypeFactory().constructCollectionType(List.class, Map.class));
+            }
+
+            // Archive current version to history
+            if (existingPrompt != null) {
+                Map<String, Object> historyEntry = new LinkedHashMap<>(existingPrompt);
+                historyEntry.put("archived_at", LocalDateTime.now(ZoneOffset.UTC)
+                        .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+                history.add(historyEntry);
+            }
+
+            // Build new prompt version
+            int newVersion = currentVersion + 1;
+            String template = (String) request.getOrDefault("template", "");
+            String versionNote = (String) request.getOrDefault("version_note", "");
+            LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+
+            Map<String, Object> newPrompt = new LinkedHashMap<>();
+            newPrompt.put("id", id);
+            newPrompt.put("version", newVersion);
+            newPrompt.put("template", template);
+            newPrompt.put("version_note", versionNote);
+            newPrompt.put("created_at", now.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+            newPrompt.put("updated_at", now.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+
+            // Write new prompt and history
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(promptFile.toFile(), newPrompt);
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(historyFile.toFile(), history);
+
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("id", id);
+            response.put("version", newVersion);
+            response.put("updated_at", newPrompt.get("updated_at"));
+            response.put("history", history);
+
+            return ResponseEntity.ok(response);
+        } catch (IOException e) {
+            logger.error("Failed to update prompt {}: {}", id, e.getMessage());
+            return ResponseEntity.status(500).body(Map.of("error", "Failed to update prompt: " + e.getMessage()));
+        } catch (Exception e) {
+            logger.error("Unexpected error updating prompt {}: {}", id, e.getMessage());
+            return ResponseEntity.status(500).body(Map.of("error", "Unexpected error: " + e.getMessage()));
+        }
+    }
+
+    // ─── Cost Alerts ─────────────────────────────────────────────
+
+    /**
+     * Get all cost alert configurations.
+     * GET /api/llmops/cost/alerts
+     */
+    @GetMapping("/cost/alerts")
+    public ResponseEntity<Map<String, Object>> getCostAlerts() {
+        try {
+            if (!Files.exists(costAlertsPath)) {
+                Files.createDirectories(costAlertsPath.getParent());
+                Map<String, Object> empty = Map.of("alerts", List.of());
+                objectMapper.writerWithDefaultPrettyPrinter().writeValue(costAlertsPath.toFile(), empty);
+                return ResponseEntity.ok(empty);
+            }
+
+            String json = Files.readString(costAlertsPath);
+            Map<String, Object> config = objectMapper.readValue(json, Map.class);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> alerts = (List<Map<String, Object>>) config.getOrDefault("alerts", List.of());
+
+            // Enrich with current spend from LangFuse
+            Map<String, Object> costData = fetchLangFuseCost();
+            double currentSpend = ((Number) costData.getOrDefault("total_cost_usd", 0.0)).doubleValue();
+
+            for (Map<String, Object> alert : alerts) {
+                if (((Boolean) alert.getOrDefault("enabled", true))) {
+                    double budget = ((Number) alert.getOrDefault("budget_usd", 0.0)).doubleValue();
+                    String period = (String) alert.getOrDefault("period", "daily");
+                    double spend = currentSpend; // Use total as approximation
+                    alert.put("current_spend", Math.round(spend * 10000.0) / 10000.0);
+                    alert.put("triggered", spend >= budget);
+                }
+            }
+
+            return ResponseEntity.ok(Map.of("alerts", alerts));
+        } catch (IOException e) {
+            logger.error("Failed to read cost alerts: {}", e.getMessage());
+            return ResponseEntity.status(500).body(Map.of("error", "Failed to read cost alerts: " + e.getMessage()));
+        } catch (Exception e) {
+            logger.error("Unexpected error reading cost alerts: {}", e.getMessage());
+            return ResponseEntity.status(500).body(Map.of("error", "Unexpected error: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * Create a new cost alert configuration.
+     * POST /api/llmops/cost/alerts
+     */
+    @PostMapping("/cost/alerts")
+    public ResponseEntity<Map<String, Object>> createCostAlert(@RequestBody Map<String, Object> request) {
+        try {
+            // Read existing config
+            List<Map<String, Object>> alerts = new ArrayList<>();
+            if (Files.exists(costAlertsPath)) {
+                String json = Files.readString(costAlertsPath);
+                Map<String, Object> config = objectMapper.readValue(json, Map.class);
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> existing = (List<Map<String, Object>>) config.getOrDefault("alerts", List.of());
+                alerts = new ArrayList<>(existing);
+            }
+
+            // Build new alert
+            String alertId = UUID.randomUUID().toString();
+            LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+
+            Map<String, Object> newAlert = new LinkedHashMap<>();
+            newAlert.put("id", alertId);
+            newAlert.put("name", request.getOrDefault("name", "unnamed-alert"));
+            newAlert.put("budget_usd", ((Number) request.getOrDefault("budget_usd", 0.0)).doubleValue());
+            newAlert.put("period", request.getOrDefault("period", "daily"));
+            newAlert.put("enabled", request.getOrDefault("enabled", true));
+            newAlert.put("created_at", now.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+
+            // Check if triggered against current LangFuse spend
+            Map<String, Object> costData = fetchLangFuseCost();
+            double currentSpend = ((Number) costData.getOrDefault("total_cost_usd", 0.0)).doubleValue();
+            double budget = ((Number) newAlert.get("budget_usd")).doubleValue();
+            newAlert.put("current_spend", Math.round(currentSpend * 10000.0) / 10000.0);
+            newAlert.put("triggered", currentSpend >= budget);
+
+            alerts.add(newAlert);
+
+            // Write back
+            Files.createDirectories(costAlertsPath.getParent());
+            Map<String, Object> config = Map.of("alerts", alerts);
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(costAlertsPath.toFile(), config);
+
+            return ResponseEntity.status(201).body(newAlert);
+        } catch (IOException e) {
+            logger.error("Failed to create cost alert: {}", e.getMessage());
+            return ResponseEntity.status(500).body(Map.of("error", "Failed to create cost alert: " + e.getMessage()));
+        } catch (Exception e) {
+            logger.error("Unexpected error creating cost alert: {}", e.getMessage());
+            return ResponseEntity.status(500).body(Map.of("error", "Unexpected error: " + e.getMessage()));
+        }
     }
 
     // ─── Private helpers ─────────────────────────────────────────
