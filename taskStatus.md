@@ -39,9 +39,52 @@
 - `ccd73df` - chore: finalize E2E testing
 - `ad20e63` - feat: add demo deployment package
 
+**服务验证结果 (2026-04-24)**:
+- 前端: ✅ React SPA 正常，Nginx 代理工作正常
+- Java 后端: ✅ Spring Boot UP，所有健康组件通过
+- AI 服务: ✅ FastAPI healthy，ES/Milvus/Neo4j 全部连通
+- 健康检查页面: ✅ 整体状态显示「健康」，三个数据源正常
+- 初始健康检查失败原因：启动时序问题（Java 后端启动时 AI 服务尚未就绪），等待后自动恢复
+
+**文档清单 (2026-04-24 补充)**:
+- ✅ `docs/用户启动手册.md` — 面向面试官/评审的完整指南（系统要求、一键启动、服务地址、功能演示、镜像迁移、故障排查、面试演示流程）
+- ✅ `docs/架构说明文档.md` — 系统架构、数据流、知识图谱设计、部署架构、安全设计、性能指标
+- ✅ `docs/演示走查文档.md` — 15-20 分钟面试演示脚本，含讲解要点、常见问题准备、检查清单、应急预案
+- ✅ `demo/README.md` — 更新为完整快速部署指南，包含文档索引
+
 ---
 
-## 2. Helm + Ansible + K8s GUI + DevSecOps/MLOps 可视化（未启动）
+## 2. 架构页面增强 + Docker 部署（已完成）
+
+**状态**: ✅ 全部完成
+
+**架构页面增强清单**:
+
+| # | 页面 | 改动 | 状态 |
+|---|------|------|------|
+| 1 | K8s 部署 | 补充 14 服务资源规划（CPU/内存/存储/GPU）+ 配置目录树 | ✅ |
+| 2 | Istio 网格 | 修复拓扑连线（source/target 字段），9 节点 + 9 边，含 mtls/traffic/protocol | ✅ |
+| 3 | 监控告警 | 每个指标面板增加说明（阈值、健康范围、单位） | ✅ |
+| 4 | LLMOps | 扩展 traces 4→17 条，experiments 3→8 个，新增 Prompt 版本趋势 | ✅ |
+| 5 | Prompt 自进化 | 新增页面，Karpathy autoResearch 优化循环可视化 | ✅ |
+
+**后端修复**:
+- `InfrastructureController.java`: 修复 `Map.of` 超过 10 参数编译错误
+- Istio topology 字段从 `from`/`to` 改为 `source`/`target`（匹配前端期望）
+- 新增 mtls, traffic, protocol, port, circuitBreaker, sidecar 字段
+- Docker 镜像重新构建并部署
+
+**Git 提交记录**:
+- `9803e25` - fix: resolve InfrastructureController.java compilation errors and update Istio topology
+- `357f8f5` - fix: Istio mesh topology API response
+- `5a14536` - feat: add Prompt 自进化 page
+- `c98e0eb` - feat: add metric descriptions to monitoring
+- `85913b3` - feat: K8s production-grade resource planning
+- `07b730b` - feat: expand LLMOps mock data
+
+---
+
+## 3. Helm + Ansible + K8s GUI + DevSecOps/MLOps 可视化（进行中）
 
 **状态**: 未使用 superpowers+gstack 流程执行
 

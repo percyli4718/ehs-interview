@@ -1,4 +1,4 @@
-# EHS 智能安保决策中台 - 演示部署
+# EHS 智能安保决策中台 - 快速部署指南
 
 ## 一键启动
 
@@ -41,6 +41,25 @@ bash demo/stop.sh
 | redis | :6379 | 缓存 |
 | clickhouse | :8123 | 分析存储 |
 | minio | :9000 | 对象存储 |
+
+## 访问地址
+
+启动后访问：
+
+- **前端首页**: http://localhost/
+- **健康检查**: http://localhost/health
+- **RAG 检索**: http://localhost/
+- **场景演示**: http://localhost/demo
+- **LLMOps**: http://localhost/arch/llmops
+- **RAG 评估**: http://localhost/arch/evals
+
+## 完整文档
+
+| 文档 | 路径 | 说明 |
+|------|------|------|
+| 用户启动手册 | `docs/用户启动手册.md` | 完整的安装、使用、故障排查指南 |
+| 架构说明文档 | `docs/架构说明文档.md` | 系统架构、数据流、技术选型说明 |
+| 演示走查文档 | `docs/演示走查文档.md` | 面试演示脚本，含讲解要点和常见问题 |
 
 ## 镜像迁移
 
