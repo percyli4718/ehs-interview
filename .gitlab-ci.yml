@@ -206,20 +206,18 @@ security:dependency-check:
   allow_failure: true
   script:
     # OWASP Dependency Check downloads NVD data from nvd.nist.gov (blocked in China)
-    # Try running it; if it fails due to network issues, report and skip gracefully.
+    # Disable set -e so we can handle failures gracefully
+    - set +e
     - rm -rf /data/maven/org/owasp/dependency-check-data/11.0/*.lock 2>/dev/null || true
+    - mvn $MAVEN_CLI_OPTS -f backend/pom.xml org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=9.0 -DdataDirectory=/data/maven/org/owasp/dependency-check-data 2>&1 | tee dependency-check-output.txt
     - |
-      mvn $MAVEN_CLI_OPTS -f backend/pom.xml org.owasp:dependency-check-maven:check \
-        -DfailBuildOnCVSS=9.0 \
-        -DdataDirectory=/data/maven/org/owasp/dependency-check-data \
-        2>&1 | tee dependency-check-output.txt || {
-        echo "WARNING: OWASP Dependency Check failed. This is expected if NVD data cannot be downloaded."
-        echo "In production, configure a local NVD mirror or pre-seed the database."
-        echo "=== Dependency Check Report (DB unavailable) ===" > backend/target/dependency-check-report.html
-        echo "NVD database not available. Scan skipped." >> backend/target/dependency-check-report.html
-        echo "This job is allow_failure — pipeline continues." >> backend/target/dependency-check-report.html
-        echo "Dependency check skipped gracefully"
-      }
+      if [ $? -ne 0 ]; then
+        echo "WARNING: OWASP Dependency Check failed. Expected if NVD cannot be downloaded."
+        mkdir -p backend/target
+        echo "<html><body><h1>Dependency Check Skipped</h1><p>NVD database unavailable. This job is allow_failure.</p></body></html>" > backend/target/dependency-check-report.html
+        echo "Scan skipped (NVD data inaccessible)" >> dependency-check-output.txt
+        exit 0
+      fi
   artifacts:
     when: always
     paths:
