@@ -26,10 +26,26 @@ interface K8sResource {
   port: string;
 }
 
-interface DirTreeNode {
+// Backend returns expanded resource data
+interface K8sResourceDetail {
   name: string;
   type: string;
+  replicas: string;
+  status: string;
+  cpu_req: string;
+  cpu_lim: string;
+  mem_req: string;
+  mem_lim: string;
+  storage: string;
+  gpu: string;
+  port: string;
+}
+
+interface DirTreeNode {
+  name: string;
+  type: 'dir' | 'file';
   children?: DirTreeNode[];
+  content_preview?: string;
 }
 
 interface K8sResponse {
@@ -47,18 +63,32 @@ const ArchK8s: React.FC = () => {
   const [expandedPod, setExpandedPod] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [pods, setPods] = useState<Pod[]>([]);
-  const [resources, setResources] = useState<K8sResource[]>([]);
+  const [resources, setResources] = useState<K8sResourceDetail[]>([]);
   const [dirTree, setDirTree] = useState<DirTreeNode[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<{ name: string; content: string } | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const res = await axios.get<K8sResponse>('/api/infra/k8s');
         setPods(res.data.pods);
-        setResources(res.data.resources);
         setDirTree(res.data.dir_tree);
+        // Map backend expanded resources to our interface
+        const backendResources = res.data.resources as unknown as K8sResourceDetail[];
+        if (backendResources.length > 0 && backendResources[0].cpu_req) {
+          setResources(backendResources);
+        } else {
+          // Fallback to old format
+          const fallback = (res.data.resources as K8sResource[]).map(r => ({
+            name: r.service, type: 'Deployment', replicas: `${r.replicas}/${r.replicas}`,
+            status: 'Ready', cpu_req: r.cpuRequest, cpu_lim: r.cpuLimit,
+            mem_req: r.memoryRequest, mem_lim: r.memoryLimit,
+            storage: '0', gpu: '0', port: r.port,
+          }));
+          setResources(fallback);
+        }
       } catch (err) {
         setError(`Failed to load K8s data: ${err instanceof Error ? err.message : 'Unknown error'}`);
       } finally {
@@ -78,11 +108,46 @@ const ArchK8s: React.FC = () => {
     { id: 'files', label: '配置目录', icon: '📁' },
   ];
 
+  // Count files in tree
+  const countFiles = (nodes: DirTreeNode[]): number => {
+    let count = 0;
+    for (const n of nodes) {
+      if (n.type === 'file') count++;
+      if (n.children) count += countFiles(n.children);
+    }
+    return count;
+  };
+
+  // Calculate cluster totals
+  const totalCpuReq = resources.reduce((sum, r) => {
+    const match = r.cpu_req.match(/(\d+)/);
+    if (!match) return sum;
+    const val = parseInt(match[1]);
+    return sum + (r.cpu_req.includes('m') ? val : val * 1000);
+  }, 0);
+  const totalMemReqMi = resources.reduce((sum, r) => {
+    const match = r.mem_req.match(/(\d+\.?\d*)([GMi]*)/);
+    if (!match) return sum;
+    let mb = parseFloat(match[1]);
+    if (match[2] === 'G' || match[2] === 'Gi') mb *= 1024;
+    return sum + mb;
+  }, 0);
+  const totalStorage = resources.reduce((sum, r) => {
+    if (r.storage === '0') return sum;
+    const match = r.storage.match(/(\d+)/);
+    return sum + (match ? parseInt(match[1]) : 0);
+  }, 0);
+  const gpuCount = resources.filter(r => r.gpu !== '0').length;
+  const totalReplicas = resources.reduce((sum, r) => {
+    const parts = r.replicas.split('/');
+    return sum + (parts.length > 1 ? parseInt(parts[0]) : 0);
+  }, 0);
+
   return (
     <ArchLayout>
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-800">K8s 部署仪表盘</h1>
-        <p className="text-gray-500 text-sm mt-1">K3s 本地轻量级部署 · 共 {pods.length} 个 Pod · {pods.filter(p => p.status === 'Running').length} 运行中</p>
+        <p className="text-gray-500 text-sm mt-1">K3s 本地轻量级部署 · 共 {pods.length} 个 Pod · {pods.filter(p => p.status === 'Running').length} 运行中 · {countFiles(dirTree)} 个配置文件</p>
       </div>
 
       {error && (
@@ -183,49 +248,137 @@ const ArchK8s: React.FC = () => {
           )}
 
           {activeTab === 'resources' && (
-            <div className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-gray-50 text-gray-600 text-left">
-                    <th className="px-4 py-3 font-medium">服务</th>
-                    <th className="px-4 py-3 font-medium">CPU Request</th>
-                    <th className="px-4 py-3 font-medium">CPU Limit</th>
-                    <th className="px-4 py-3 font-medium">内存 Request</th>
-                    <th className="px-4 py-3 font-medium">内存 Limit</th>
-                    <th className="px-4 py-3 font-medium text-center">副本</th>
-                    <th className="px-4 py-3 font-medium text-center">端口</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resources.map(r => (
-                    <tr key={r.service} className="border-t hover:bg-gray-50">
-                      <td className="px-4 py-2.5 font-medium">{r.service}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.cpuRequest}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.cpuLimit}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.memoryRequest}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs">{r.memoryLimit}</td>
-                      <td className="px-4 py-2.5 text-center">{r.replicas}</td>
-                      <td className="px-4 py-2.5 text-center font-mono text-xs">{r.port}</td>
-                    </tr>
-                  ))}
-                  <tr className="border-t bg-blue-50 font-bold">
-                    <td className="px-4 py-2.5">总计</td>
-                    <td className="px-4 py-2.5" colSpan={3}>~3.5 cores</td>
-                    <td className="px-4 py-2.5" colSpan={2}>~6-8 GB</td>
-                    <td className="px-4 py-2.5 text-center">{resources.reduce((a, r) => a + r.replicas, 0)} 副本</td>
-                    <td className="px-4 py-2.5"></td>
-                  </tr>
-                </tbody>
-              </table>
+            <div>
+              {/* Resource planning table */}
+              <div className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden mb-6">
+                <div className="px-4 py-3 bg-gray-50 border-b border-gray-200">
+                  <h3 className="text-sm font-semibold text-gray-700">服务资源规划</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">CPU/内存 Request &amp; Limit · 存储 PVC · GPU 配置</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-gray-50 text-gray-600 text-left border-b">
+                        <th className="px-3 py-2 font-medium">服务</th>
+                        <th className="px-3 py-2 font-medium">类型</th>
+                        <th className="px-3 py-2 font-medium">副本</th>
+                        <th className="px-3 py-2 font-medium">CPU Request</th>
+                        <th className="px-3 py-2 font-medium">CPU Limit</th>
+                        <th className="px-3 py-2 font-medium">内存 Request</th>
+                        <th className="px-3 py-2 font-medium">内存 Limit</th>
+                        <th className="px-3 py-2 font-medium text-center">存储 (PVC)</th>
+                        <th className="px-3 py-2 font-medium text-center">GPU</th>
+                        <th className="px-3 py-2 font-medium text-center">端口</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resources.map(r => (
+                        <tr key={r.name} className="border-b hover:bg-gray-50">
+                          <td className="px-3 py-2 font-medium">{r.name.replace(/^ehs-/, '')}</td>
+                          <td className="px-3 py-2">
+                            <span className={`text-xs px-2 py-0.5 rounded ${
+                              r.type === 'StatefulSet' ? 'bg-purple-50 text-purple-700' : 'bg-blue-50 text-blue-700'
+                            }`}>{r.type}</span>
+                          </td>
+                          <td className="px-3 py-2 text-center text-xs">{r.replicas}</td>
+                          <td className="px-3 py-2 font-mono text-xs">{r.cpu_req}</td>
+                          <td className="px-3 py-2 font-mono text-xs">{r.cpu_lim}</td>
+                          <td className="px-3 py-2 font-mono text-xs">{r.mem_req}</td>
+                          <td className="px-3 py-2 font-mono text-xs">{r.mem_lim}</td>
+                          <td className="px-3 py-2 text-center font-mono text-xs">
+                            {r.storage !== '0' ? (
+                              <span className="bg-amber-50 text-amber-700 px-2 py-0.5 rounded">{r.storage}</span>
+                            ) : (
+                              <span className="text-gray-400">--</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-center font-mono text-xs">
+                            {r.gpu !== '0' ? (
+                              <span className="bg-green-50 text-green-700 px-2 py-0.5 rounded">{r.gpu}</span>
+                            ) : (
+                              <span className="text-gray-400">--</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-center font-mono text-xs">{r.port}</td>
+                        </tr>
+                      ))}
+                      {/* Cluster resource summary */}
+                      <tr className="border-t-2 border-blue-200 bg-blue-50 font-semibold text-xs">
+                        <td className="px-3 py-2.5" colSpan={2}>集群总计</td>
+                        <td className="px-3 py-2.5 text-center">{totalReplicas} 副本</td>
+                        <td className="px-3 py-2.5 font-mono">~{totalCpuReq}m CPU</td>
+                        <td className="px-3 py-2.5 font-mono">({resources.length} 服务)</td>
+                        <td className="px-3 py-2.5 font-mono">~{totalMemReqMi >= 1024 ? `${(totalMemReqMi / 1024).toFixed(1)} Gi` : `${totalMemReqMi} Mi`} RAM</td>
+                        <td className="px-3 py-2.5 font-mono"></td>
+                        <td className="px-3 py-2.5 text-center font-mono">{totalStorage > 0 ? `${totalStorage} Gi` : '--'}</td>
+                        <td className="px-3 py-2.5 text-center font-mono">{gpuCount} 卡</td>
+                        <td className="px-3 py-2.5"></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Quick resource cards */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+                  <div className="text-xs text-gray-500">CPU 总 Request</div>
+                  <div className="text-2xl font-bold text-gray-800 mt-1">{totalCpuReq}m</div>
+                  <div className="text-xs text-gray-400 mt-1">≈ {(totalCpuReq / 1000).toFixed(1)} 核</div>
+                </div>
+                <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+                  <div className="text-xs text-gray-500">内存总 Request</div>
+                  <div className="text-2xl font-bold text-gray-800 mt-1">{totalMemReqMi >= 1024 ? `${(totalMemReqMi / 1024).toFixed(1)} Gi` : `${totalMemReqMi} Mi`}</div>
+                  <div className="text-xs text-gray-400 mt-1">{resources.length} 服务合计</div>
+                </div>
+                <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+                  <div className="text-xs text-gray-500">持久化存储</div>
+                  <div className="text-2xl font-bold text-gray-800 mt-1">{totalStorage > 0 ? `${totalStorage} Gi` : '0'}</div>
+                  <div className="text-xs text-gray-400 mt-1">{resources.filter(r => r.storage !== '0').length} 个 PVC</div>
+                </div>
+                <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
+                  <div className="text-xs text-gray-500">GPU 配置</div>
+                  <div className="text-2xl font-bold text-gray-800 mt-1">{gpuCount > 0 ? `${gpuCount} 卡` : '无'}</div>
+                  <div className="text-xs text-gray-400 mt-1">NVIDIA T4 16G</div>
+                </div>
+              </div>
             </div>
           )}
 
           {activeTab === 'files' && (
             <div className="bg-white rounded-xl shadow border border-gray-200 p-4">
-              <DirTreeNodeComponent nodes={dirTree} depth={0} />
+              <DirTreeNodeComponent nodes={dirTree} depth={0} onFileClick={(name, content) => setSelectedFile({ name, content })} />
             </div>
           )}
         </>
+      )}
+
+      {/* Config file preview modal */}
+      {selectedFile && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setSelectedFile(null)}>
+          <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
+              <div className="flex items-center gap-2">
+                <span className="text-blue-500">📄</span>
+                <h3 className="font-semibold text-gray-800">{selectedFile.name}</h3>
+              </div>
+              <button
+                onClick={() => setSelectedFile(null)}
+                className="text-gray-400 hover:text-gray-600 text-lg leading-none"
+              >
+                ×
+              </button>
+            </div>
+            <div className="p-4 overflow-auto flex-1">
+              <pre className="text-xs font-mono bg-gray-50 border border-gray-200 rounded-lg p-4 whitespace-pre-wrap leading-relaxed text-gray-700">
+                {selectedFile.content}
+              </pre>
+            </div>
+            <div className="px-4 py-2 border-t border-gray-100 text-xs text-gray-400">
+              YAML 内容预览 · 生产环境可使用 <code className="bg-gray-100 px-1 rounded">kubectl apply -f</code> 部署
+            </div>
+          </div>
+        </div>
       )}
     </ArchLayout>
   );
@@ -286,7 +439,7 @@ const PodDetail: React.FC<{ pod: { name: string; namespace: string; labels: Reco
   </div>
 );
 
-const DirTreeNodeComponent: React.FC<{ nodes: DirTreeNode[]; depth: number }> = ({ nodes, depth }) => {
+const DirTreeNodeComponent: React.FC<{ nodes: DirTreeNode[]; depth: number; onFileClick: (name: string, content: string) => void }> = ({ nodes, depth, onFileClick }) => {
   const [openDirs, setOpenDirs] = useState<Record<string, boolean>>({});
 
   // Auto-expand first level
@@ -314,15 +467,26 @@ const DirTreeNodeComponent: React.FC<{ nodes: DirTreeNode[]; depth: number }> = 
                 <span>{node.name}</span>
               </button>
               {isOpen && node.children && (
-                <DirTreeNodeComponent nodes={node.children} depth={depth + 1} />
+                <DirTreeNodeComponent nodes={node.children} depth={depth + 1} onFileClick={onFileClick} />
               )}
             </div>
           );
         }
         return (
-          <div key={node.name} style={{ paddingLeft: `${depth * 16}px` }} className="flex items-center gap-2 py-0.5 text-gray-600">
-            <span className="text-blue-500">📄</span>
-            <span>{node.name}</span>
+          <div key={node.name} style={{ paddingLeft: `${depth * 16}px` }} className="flex items-center gap-2 py-0.5">
+            <button
+              onClick={() => node.content_preview && onFileClick(node.name, node.content_preview)}
+              className={`flex items-center gap-2 text-gray-600 hover:text-blue-600 transition-colors ${
+                node.content_preview ? 'cursor-pointer' : 'cursor-default'
+              }`}
+              title={node.content_preview ? '点击查看 YAML 预览' : ''}
+            >
+              <span className="text-blue-500">📄</span>
+              <span>{node.name}</span>
+              {node.content_preview && (
+                <span className="text-gray-400 text-xs hover:text-blue-500">🔍</span>
+              )}
+            </button>
           </div>
         );
       })}

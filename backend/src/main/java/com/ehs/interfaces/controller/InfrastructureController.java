@@ -34,10 +34,16 @@ public class InfrastructureController {
     @GetMapping("/infra/k8s")
     public ResponseEntity<Map<String, Object>> k8sStatus() {
         String now = DateTimeFormatter.ISO_INSTANT.format(Instant.now());
+
+        // 辅助方法: 创建带 content_preview 的文件节点
+        java.util.function.BiFunction<String, String, Map<String, String>> fileNode = (name, preview) ->
+                Map.of("name", name, "type", "file", "content_preview", preview);
+
         return ResponseEntity.ok(Map.of(
                 "pods", List.of(
                         Map.of("name", "ehs-frontend-7d4f8b6c-xk2mn", "namespace", "app", "status", "Running", "restarts", 0, "cpu", "12m", "memory", "45Mi", "age", "2d"),
                         Map.of("name", "ehs-java-backend-5c8d9f2b-p4jkl", "namespace", "app", "status", "Running", "restarts", 0, "cpu", "156m", "memory", "312Mi", "age", "2d"),
+                        Map.of("name", "ehs-java-backend-5c8d9f2b-m7rst", "namespace", "app", "status", "Running", "restarts", 0, "cpu", "142m", "memory", "298Mi", "age", "2d"),
                         Map.of("name", "ehs-ai-service-6b3a7e1d-qr8st", "namespace", "app", "status", "Running", "restarts", 0, "cpu", "234m", "memory", "2.1Gi", "age", "2d"),
                         Map.of("name", "ehs-elasticsearch-0", "namespace", "infra", "status", "Running", "restarts", 0, "cpu", "312m", "memory", "890Mi", "age", "2d"),
                         Map.of("name", "ehs-milvus-7f9e2c4a-uv5wx", "namespace", "infra", "status", "Running", "restarts", 0, "cpu", "198m", "memory", "1.5Gi", "age", "2d"),
@@ -45,47 +51,101 @@ public class InfrastructureController {
                         Map.of("name", "ehs-postgres-0", "namespace", "infra", "status", "Running", "restarts", 0, "cpu", "45m", "memory", "178Mi", "age", "2d"),
                         Map.of("name", "ehs-redis-5d6e7f8a-yz1bc", "namespace", "infra", "status", "Running", "restarts", 0, "cpu", "5m", "memory", "8Mi", "age", "2d"),
                         Map.of("name", "prometheus-0", "namespace", "monitoring", "status", "Running", "restarts", 0, "cpu", "67m", "memory", "456Mi", "age", "2d"),
-                        Map.of("name", "grafana-8c9d0e1f-de2fg", "namespace", "monitoring", "status", "Running", "restarts", 0, "cpu", "12m", "memory", "89Mi", "age", "2d")
+                        Map.of("name", "grafana-8c9d0e1f-de2fg", "namespace", "monitoring", "status", "Running", "restarts", 0, "cpu", "12m", "memory", "89Mi", "age", "2d"),
+                        Map.of("name", "langfuse-3b2a1c0d-hi3jk", "namespace", "monitoring", "status", "Running", "restarts", 0, "cpu", "34m", "memory", "210Mi", "age", "2d"),
+                        Map.of("name", "mlflow-4c5d6e7f-lm4no", "namespace", "monitoring", "status", "Running", "restarts", 0, "cpu", "28m", "memory", "180Mi", "age", "2d")
                 ),
                 "resources", List.of(
-                        Map.of("name", "ehs-frontend", "type", "Deployment", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-java-backend", "type", "Deployment", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-ai-service", "type", "Deployment", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-elasticsearch", "type", "StatefulSet", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-milvus", "type", "Deployment", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-neo4j", "type", "StatefulSet", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "ehs-postgres", "type", "StatefulSet", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "prometheus", "type", "StatefulSet", "replicas", "1/1", "status", "Ready"),
-                        Map.of("name", "grafana", "type", "Deployment", "replicas", "1/1", "status", "Ready")
+                        Map.of("name", "ehs-frontend", "type", "Deployment", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "50m", "cpu_lim", "200m", "mem_req", "64Mi", "mem_lim", "128Mi",
+                                "storage", "0", "gpu", "0", "port", "80"),
+                        Map.of("name", "ehs-java-backend", "type", "Deployment", "replicas", "2/2", "status", "Ready",
+                                "cpu_req", "1000m", "cpu_lim", "2000m", "mem_req", "1Gi", "mem_lim", "2Gi",
+                                "storage", "0", "gpu", "0", "port", "8080"),
+                        Map.of("name", "ehs-ai-service", "type", "Deployment", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "500m", "cpu_lim", "1500m", "mem_req", "2Gi", "mem_lim", "4Gi",
+                                "storage", "0", "gpu", "1 (NVIDIA T4 16G)", "port", "8000/50051"),
+                        Map.of("name", "ehs-elasticsearch", "type", "StatefulSet", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "500m", "cpu_lim", "1000m", "mem_req", "1Gi", "mem_lim", "2Gi",
+                                "storage", "50Gi", "gpu", "0", "port", "9200"),
+                        Map.of("name", "ehs-milvus", "type", "Deployment", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "500m", "cpu_lim", "2000m", "mem_req", "4Gi", "mem_lim", "8Gi",
+                                "storage", "100Gi", "gpu", "0", "port", "19530"),
+                        Map.of("name", "ehs-neo4j", "type", "StatefulSet", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "500m", "cpu_lim", "1000m", "mem_req", "1Gi", "mem_lim", "2Gi",
+                                "storage", "20Gi", "gpu", "0", "port", "7687"),
+                        Map.of("name", "ehs-postgres", "type", "StatefulSet", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "200m", "cpu_lim", "500m", "mem_req", "512Mi", "mem_lim", "1Gi",
+                                "storage", "20Gi", "gpu", "0", "port", "5432"),
+                        Map.of("name", "ehs-redis", "type", "Deployment", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "50m", "cpu_lim", "200m", "mem_req", "64Mi", "mem_lim", "128Mi",
+                                "storage", "0", "gpu", "0", "port", "6379"),
+                        Map.of("name", "prometheus", "type", "StatefulSet", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "250m", "cpu_lim", "500m", "mem_req", "512Mi", "mem_lim", "1Gi",
+                                "storage", "50Gi", "gpu", "0", "port", "9090"),
+                        Map.of("name", "grafana", "type", "Deployment", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "50m", "cpu_lim", "200m", "mem_req", "128Mi", "mem_lim", "256Mi",
+                                "storage", "0", "gpu", "0", "port", "3000"),
+                        Map.of("name", "langfuse", "type", "Deployment", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "200m", "cpu_lim", "500m", "mem_req", "256Mi", "mem_lim", "512Mi",
+                                "storage", "10Gi", "gpu", "0", "port", "3000"),
+                        Map.of("name", "mlflow", "type", "Deployment", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "200m", "cpu_lim", "500m", "mem_req", "256Mi", "mem_lim", "512Mi",
+                                "storage", "20Gi", "gpu", "0", "port", "5000"),
+                        Map.of("name", "k3s-server", "type", "StatefulSet", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "500m", "cpu_lim", "1000m", "mem_req", "512Mi", "mem_lim", "1Gi",
+                                "storage", "10Gi", "gpu", "0", "port", "6443"),
+                        Map.of("name", "coredns", "type", "Deployment", "replicas", "1/1", "status", "Ready",
+                                "cpu_req", "50m", "cpu_lim", "100m", "mem_req", "64Mi", "mem_lim", "128Mi",
+                                "storage", "0", "gpu", "0", "port", "53")
                 ),
                 "dir_tree", List.of(
                         Map.of("name", "infra/k8s", "type", "directory", "children", List.of(
-                                Map.of("name", "00-namespaces.yaml", "type", "file"),
+                                fileNode.apply("00-namespaces.yaml",
+                                        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: ehs-system\n  labels:\n    istio-injection: enabled\n    app.kubernetes.io/managed-by: kustomize"),
+                                fileNode.apply("kustomization.yaml",
+                                        "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: ehs-system\nresources:\n  - 00-namespaces.yaml\n  - ./10-storage\n  - ./20-infra\n  - ./30-observability\n  - ./40-app"),
                                 Map.of("name", "10-storage", "type", "directory", "children", List.of(
-                                        Map.of("name", "01-pvcs.yaml", "type", "file")
+                                        fileNode.apply("01-pvcs.yaml",
+                                                "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: postgres-pvc\nspec:\n  accessModes: [\"ReadWriteOnce\"]\n  resources:\n    requests:\n      storage: 20Gi")
                                 )),
                                 Map.of("name", "20-infra", "type", "directory", "children", List.of(
-                                        Map.of("name", "elasticsearch.yaml", "type", "file"),
-                                        Map.of("name", "milvus.yaml", "type", "file"),
-                                        Map.of("name", "neo4j.yaml", "type", "file"),
-                                        Map.of("name", "redis.yaml", "type", "file")
+                                        fileNode.apply("elasticsearch.yaml",
+                                                "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: elasticsearch\nspec:\n  replicas: 1\n  template:\n    spec:\n      containers:\n      - name: es\n        image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0\n        resources:\n          requests: { cpu: \"500m\", memory: \"1Gi\" }"),
+                                        fileNode.apply("milvus.yaml",
+                                                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: milvus\nspec:\n  replicas: 1\n  template:\n    spec:\n      containers:\n      - name: milvus\n        image: milvusdb/milvus:v2.4.5\n        resources:\n          requests: { cpu: \"500m\", memory: \"4Gi\" }"),
+                                        fileNode.apply("neo4j.yaml",
+                                                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: neo4j\nspec:\n  replicas: 1\n  template:\n    spec:\n      containers:\n      - name: neo4j\n        image: neo4j:5.16.0\n        env:\n        - name: NEO4J_ACCEPT_LICENSE_AGREEMENT\n          value: \"yes\""),
+                                        fileNode.apply("redis.yaml",
+                                                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: redis\nspec:\n  replicas: 1\n  template:\n    spec:\n      containers:\n      - name: redis\n        image: redis:7-alpine\n        resources:\n          requests: { cpu: \"50m\", memory: \"64Mi\" }")
                                 )),
                                 Map.of("name", "30-observability", "type", "directory", "children", List.of(
-                                        Map.of("name", "prometheus.yaml", "type", "file"),
-                                        Map.of("name", "grafana.yaml", "type", "file"),
-                                        Map.of("name", "mlflow.yaml", "type", "file"),
-                                        Map.of("name", "langfuse.yaml", "type", "file")
+                                        fileNode.apply("prometheus.yaml",
+                                                "apiVersion: monitoring.coreos.com/v1\nkind: Prometheus\nmetadata:\n  name: ehs-prometheus\nspec:\n  replicas: 1\n  retention: 30d\n  storage:\n    volumeClaimTemplate:\n      spec:\n        resources:\n          requests:\n            storage: 50Gi"),
+                                        fileNode.apply("grafana.yaml",
+                                                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: grafana\nspec:\n  replicas: 1\n  template:\n    spec:\n      containers:\n      - name: grafana\n        image: grafana/grafana:10.3.0\n        ports:\n        - containerPort: 3000"),
+                                        fileNode.apply("mlflow.yaml",
+                                                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: mlflow\nspec:\n  replicas: 1\n  template:\n    spec:\n      containers:\n      - name: mlflow\n        image: ghcr.io/mlflow/mlflow:latest\n        resources:\n          requests: { cpu: \"200m\", memory: \"256Mi\" }"),
+                                        fileNode.apply("langfuse.yaml",
+                                                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: langfuse\nspec:\n  replicas: 1\n  template:\n    spec:\n      containers:\n      - name: langfuse\n        image: langfuse/langfuse:latest")
                                 )),
                                 Map.of("name", "40-app", "type", "directory", "children", List.of(
-                                        Map.of("name", "frontend.yaml", "type", "file"),
-                                        Map.of("name", "java-backend.yaml", "type", "file"),
-                                        Map.of("name", "ai-service.yaml", "type", "file")
+                                        fileNode.apply("frontend.yaml",
+                                                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: frontend\nspec:\n  replicas: 1\n  template:\n    spec:\n      containers:\n      - name: ehs-frontend\n        image: registry/ehs-frontend:latest\n        ports:\n        - containerPort: 80"),
+                                        fileNode.apply("java-backend.yaml",
+                                                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: java-backend\nspec:\n  replicas: 2\n  strategy:\n    rollingUpdate:\n      maxSurge: 1\n      maxUnavailable: 0\n  template:\n    spec:\n      containers:\n      - name: ehs-backend\n        image: registry/ehs-backend:latest\n        resources:\n          requests: { cpu: \"1000m\", memory: \"1Gi\" }"),
+                                        fileNode.apply("ai-service.yaml",
+                                                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ai-service\nspec:\n  replicas: 1\n  template:\n    spec:\n      containers:\n      - name: ai-service\n        image: registry/ai-service:latest\n        resources:\n          requests:\n            nvidia.com/gpu: \"1\"")
                                 )),
                                 Map.of("name", "istio", "type", "directory", "children", List.of(
-                                        Map.of("name", "gateway.yaml", "type", "file"),
-                                        Map.of("name", "virtual-service.yaml", "type", "file"),
-                                        Map.of("name", "destination-rule.yaml", "type", "file"),
-                                        Map.of("name", "sidecar.yaml", "type", "file")
+                                        fileNode.apply("gateway.yaml",
+                                                "apiVersion: networking.istio.io/v1beta1\nkind: Gateway\nmetadata:\n  name: ehs-gateway\nspec:\n  selector:\n    istio: ingressgateway\n  servers:\n  - port:\n      number: 80\n      name: http\n      protocol: HTTP\n    hosts:\n    - \"ehs.example.com\""),
+                                        fileNode.apply("virtual-service.yaml",
+                                                "apiVersion: networking.istio.io/v1beta1\nkind: VirtualService\nmetadata:\n  name: ehs-routing\nspec:\n  hosts:\n  - \"ehs.example.com\"\n  http:\n  - match:\n    - uri:\n        prefix: /api\n    route:\n    - destination:\n        host: ehs-java-backend\n        port:\n          number: 8080"),
+                                        fileNode.apply("destination-rule.yaml",
+                                                "apiVersion: networking.istio.io/v1beta1\nkind: DestinationRule\nmetadata:\n  name: java-backend-dr\nspec:\n  host: ehs-java-backend\n  trafficPolicy:\n    connectionPool:\n      tcp:\n        maxConnections: 100\n    outlierDetection:\n      consecutive5xx: 5"),
+                                        fileNode.apply("sidecar.yaml",
+                                                "apiVersion: networking.istio.io/v1beta1\nkind: Sidecar\nmetadata:\n  name: default\nspec:\n  egress:\n  - hosts:\n    - \"istio-system/*.default\"\n    - \"./*.infra\"")
                                 ))
                         ))
                 )
@@ -289,27 +349,87 @@ public class InfrastructureController {
     public ResponseEntity<Map<String, Object>> llmopsStatus() {
         return ResponseEntity.ok(Map.of(
                 "traces", List.of(
-                        Map.of("id", "trace-001", "name", "fire_emergency_retrieval", "type", "rag", "latency_ms", 2161, "endTime", 2161, "tokens", 1247, "model", "Qwen2.5-7B", "timestamp", "2026-04-23T10:06:21Z", "status", "success"),
-                        Map.of("id", "trace-002", "name", "agent_decide_chemical", "type", "chain", "latency_ms", 3420, "endTime", 3420, "tokens", 2156, "model", "Qwen2.5-7B", "timestamp", "2026-04-23T09:44:14Z", "status", "success"),
-                        Map.of("id", "trace-003", "name", "multimodal_retrieve", "type", "embedding", "latency_ms", 5890, "endTime", 5890, "tokens", 892, "model", "Qwen2.5-7B", "timestamp", "2026-04-22T15:32:01Z", "status", "success")
+                        Map.of("id", "trace-001", "name", "仓库火灾应急问答检索", "type", "rag", "startTime", 0, "endTime", 2161, "tokens", 1247, "model", "Qwen2.5-7B", "timestamp", "2026-04-23T10:06:21Z", "status", "success",
+                                "children", List.of(
+                                        Map.of("id", "span-001a", "name", "es_bm25_search", "type", "tool", "startTime", 100, "endTime", 380, "status", "success", "metadata", Map.of("hits", "15")),
+                                        Map.of("id", "span-001b", "name", "milvus_vector_search", "type", "embedding", "startTime", 120, "endTime", 620, "status", "success", "metadata", Map.of("top_k", "5")),
+                                        Map.of("id", "span-001c", "name", "neo4j_graph_search", "type", "tool", "startTime", 150, "endTime", 850, "status", "success", "metadata", Map.of("nodes", "12")),
+                                        Map.of("id", "span-001d", "name", "cross_encoder_rerank", "type", "chain", "startTime", 860, "endTime", 1100, "status", "success"),
+                                        Map.of("id", "span-001e", "name", "llm_generate", "type", "llm", "startTime", 1110, "endTime", 2100, "status", "success", "metadata", Map.of("model", "qwen-plus", "tokens", "1247"))
+                                )),
+                        Map.of("id", "trace-002", "name", "危化品泄漏处置决策", "type", "chain", "startTime", 0, "endTime", 5420, "tokens", 2156, "model", "Qwen2.5-7B", "timestamp", "2026-04-23T09:44:14Z", "status", "success",
+                                "children", List.of(
+                                        Map.of("id", "span-002a", "name", "risk_perception", "type", "chain", "startTime", 100, "endTime", 890, "status", "success", "metadata", Map.of("risk_level", "high")),
+                                        Map.of("id", "span-002b", "name", "plan_retrieval", "type", "rag", "startTime", 900, "endTime", 2600, "status", "success"),
+                                        Map.of("id", "span-002c", "name", "path_planning", "type", "llm", "startTime", 2610, "endTime", 4200, "status", "success", "metadata", Map.of("steps", "6")),
+                                        Map.of("id", "span-002d", "name", "resource_dispatch", "type", "tool", "startTime", 4200, "endTime", 5400, "status", "success", "metadata", Map.of("resources", "危化品处置队"))
+                                )),
+                        Map.of("id", "trace-003", "name", "电气火灾隐患排查", "type", "rag", "startTime", 0, "endTime", 1890, "tokens", 892, "model", "Qwen2.5-7B", "timestamp", "2026-04-22T15:32:01Z", "status", "success",
+                                "children", List.of(
+                                        Map.of("id", "span-003a", "name", "es_bm25_search", "type", "tool", "startTime", 80, "endTime", 320, "status", "success"),
+                                        Map.of("id", "span-003b", "name", "milvus_vector_search", "type", "embedding", "startTime", 100, "endTime", 580, "status", "success"),
+                                        Map.of("id", "span-003c", "name", "neo4j_graph_search", "type", "tool", "startTime", 120, "endTime", 720, "status", "success"),
+                                        Map.of("id", "span-003d", "name", "llm_generate", "type", "llm", "startTime", 730, "endTime", 1850, "status", "success")
+                                )),
+                        Map.of("id", "trace-004", "name", "Milvus 连接超时故障", "type", "rag", "startTime", 0, "endTime", 3100, "tokens", 0, "model", "Qwen2.5-7B", "timestamp", "2026-04-22T08:15:00Z", "status", "error",
+                                "children", List.of(
+                                        Map.of("id", "span-004a", "name", "es_bm25_search", "type", "tool", "startTime", 100, "endTime", 480, "status", "success"),
+                                        Map.of("id", "span-004b", "name", "milvus_vector_search", "type", "embedding", "startTime", 120, "endTime", 2800, "status", "error", "metadata", Map.of("error", "connection timeout"))
+                                )),
+                        Map.of("id", "trace-005", "name", "高空坠落疏散路径规划", "type", "chain", "startTime", 0, "endTime", 4200, "tokens", 1523, "model", "Qwen2.5-7B", "timestamp", "2026-04-21T14:22:00Z", "status", "success",
+                                "children", List.of(
+                                        Map.of("id", "span-006a", "name", "location_detection", "type", "tool", "startTime", 50, "endTime", 350, "status", "success"),
+                                        Map.of("id", "span-006b", "name", "evacuation_route_rag", "type", "rag", "startTime", 360, "endTime", 1800, "status", "success"),
+                                        Map.of("id", "span-006c", "name", "llm_generate", "type", "llm", "startTime", 1810, "endTime", 3100, "status", "success"),
+                                        Map.of("id", "span-006d", "name", "notification_dispatch", "type", "tool", "startTime", 3110, "endTime", 4180, "status", "success")
+                                ))
                 ),
                 "experiments", List.of(
-                        Map.of("id", "exp-001", "name", "prompt_optimization_round_1", "faithfulness", 0.87, "context_recall", 0.82, "answer_relevance", 0.91, "status", "completed"),
-                        Map.of("id", "exp-002", "name", "qlora_finetune_v1", "loss", 0.0234, "perplexity", 12.5, "status", "completed")
+                        Map.of("id", "exp-001", "name", "rag-bge-large-zh-v1", "faithfulness", 0.82, "context_recall", 0.75, "context_precision", 0.78, "answer_relevance", 0.85, "status", "completed"),
+                        Map.of("id", "exp-002", "name", "rag-bge-large-zh-v2", "faithfulness", 0.78, "context_recall", 0.82, "context_precision", 0.74, "answer_relevance", 0.81, "status", "completed"),
+                        Map.of("id", "exp-003", "name", "rag-text-embedding-v3", "faithfulness", 0.85, "context_recall", 0.79, "context_precision", 0.81, "answer_relevance", 0.88, "status", "running"),
+                        Map.of("id", "exp-004", "name", "prompt_optimization_round_1", "faithfulness", 0.87, "context_recall", 0.82, "context_precision", 0.79, "answer_relevance", 0.91, "status", "completed"),
+                        Map.of("id", "exp-005", "name", "qlora_finetune_qwen7b_v1", "loss", 0.0234, "perplexity", 12.5, "status", "completed")
                 ),
                 "tokenUsage", List.of(
-                        Map.of("date", "2026-04-23", "input_tokens", 15234, "output_tokens", 8923, "cost_usd", 0.045),
-                        Map.of("date", "2026-04-22", "input_tokens", 12891, "output_tokens", 7654, "cost_usd", 0.038),
-                        Map.of("date", "2026-04-21", "input_tokens", 14567, "output_tokens", 8234, "cost_usd", 0.042)
+                        Map.of("time", "04-15", "input", 18500, "output", 7200, "cost_usd", 0.052),
+                        Map.of("time", "04-16", "input", 22300, "output", 9100, "cost_usd", 0.064),
+                        Map.of("time", "04-17", "input", 19800, "output", 8400, "cost_usd", 0.057),
+                        Map.of("time", "04-18", "input", 25600, "output", 11200, "cost_usd", 0.074),
+                        Map.of("time", "04-19", "input", 14200, "output", 5800, "cost_usd", 0.041),
+                        Map.of("time", "04-20", "input", 12100, "output", 4900, "cost_usd", 0.035),
+                        Map.of("time", "04-21", "input", 28400, "output", 12800, "cost_usd", 0.082),
+                        Map.of("time", "04-22", "input", 31200, "output", 14500, "cost_usd", 0.091),
+                        Map.of("time", "04-23", "input", 27800, "output", 13200, "cost_usd", 0.083)
                 ),
                 "latencyDistribution", List.of(
-                        Map.of("p50", 1200.0, "p90", 2800.0, "p95", 3500.0, "p99", 5890.0)
+                        Map.of("range", "P50", "average", 850, "yesterday", 720, "today", 680),
+                        Map.of("range", "P75", "average", 1450, "yesterday", 1380, "today", 1200),
+                        Map.of("range", "P90", "average", 2800, "yesterday", 3100, "today", 2650),
+                        Map.of("range", "P95", "average", 4200, "yesterday", 4500, "today", 3800),
+                        Map.of("range", "P99", "average", 6800, "yesterday", 7200, "today", 6100)
                 ),
                 "agentEvalScores", Map.of(
-                        "risk_perception", 0.95,
-                        "plan_retrieval", 0.87,
-                        "path_planning", 0.82,
-                        "resource_dispatch", 0.78
+                        "toolCallAccuracy", 0.88,
+                        "workflowCompleteness", 0.92,
+                        "responseRelevance", 0.85,
+                        "selfReflection", 0.78,
+                        "safetyScore", 0.94,
+                        "costEfficiency", 0.72
+                ),
+                "agentEvalTrend", List.of(
+                        Map.of("date", "04-15", "toolCallAccuracy", 0.78, "workflowCompleteness", 0.82, "responseRelevance", 0.75, "selfReflection", 0.68, "safetyScore", 0.88, "costEfficiency", 0.65),
+                        Map.of("date", "04-17", "toolCallAccuracy", 0.82, "workflowCompleteness", 0.85, "responseRelevance", 0.79, "selfReflection", 0.72, "safetyScore", 0.90, "costEfficiency", 0.68),
+                        Map.of("date", "04-19", "toolCallAccuracy", 0.84, "workflowCompleteness", 0.88, "responseRelevance", 0.81, "selfReflection", 0.74, "safetyScore", 0.92, "costEfficiency", 0.70),
+                        Map.of("date", "04-21", "toolCallAccuracy", 0.86, "workflowCompleteness", 0.90, "responseRelevance", 0.83, "selfReflection", 0.76, "safetyScore", 0.93, "costEfficiency", 0.71),
+                        Map.of("date", "04-23", "toolCallAccuracy", 0.88, "workflowCompleteness", 0.92, "responseRelevance", 0.85, "selfReflection", 0.78, "safetyScore", 0.94, "costEfficiency", 0.72)
+                ),
+                "promptVersions", List.of(
+                        Map.of("id", "pv-001", "promptName", "risk_perception", "version", "v1.0.0", "status", "archived", "faithfulness", 0.72, "contextRecall", 0.68, "answerRelevance", 0.78, "tokensAvg", 1200, "latencyAvg", 1800, "changedBy", "张三", "changeNote", "初始版本：基于零样本提示", "createdAt", "2026-04-15 09:00:00"),
+                        Map.of("id", "pv-002", "promptName", "risk_perception", "version", "v1.1.0", "status", "archived", "faithfulness", 0.79, "contextRecall", 0.74, "answerRelevance", 0.84, "tokensAvg", 1450, "latencyAvg", 1950, "changedBy", "张三", "changeNote", "增加 3 个 few-shot 示例", "createdAt", "2026-04-16 14:00:00"),
+                        Map.of("id", "pv-003", "promptName", "risk_perception", "version", "v1.2.0", "status", "archived", "faithfulness", 0.83, "contextRecall", 0.78, "answerRelevance", 0.87, "tokensAvg", 1680, "latencyAvg", 2100, "changedBy", "李四", "changeNote", "引入 Chain-of-Thought 推理引导", "createdAt", "2026-04-18 10:30:00"),
+                        Map.of("id", "pv-004", "promptName", "risk_perception", "version", "v1.3.0", "status", "active", "faithfulness", 0.87, "contextRecall", 0.82, "answerRelevance", 0.91, "tokensAvg", 1820, "latencyAvg", 2200, "changedBy", "李四", "changeNote", "增加安全约束检查 + 结构化输出格式", "createdAt", "2026-04-20 16:00:00"),
+                        Map.of("id", "pv-005", "promptName", "evacuation_route", "version", "v1.0.0", "status", "active", "faithfulness", 0.78, "contextRecall", 0.74, "answerRelevance", 0.82, "tokensAvg", 2500, "latencyAvg", 3100, "changedBy", "王五", "changeNote", "增加楼层/区域上下文 + 多出口优先级", "createdAt", "2026-04-21 09:00:00")
                 )
         ));
     }

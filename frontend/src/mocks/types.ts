@@ -99,4 +99,6 @@ export interface K8sResource {
   memoryLimit: string;
   replicas: number;
   port: string;
+  storage?: string;
+  gpu?: string;
 }
