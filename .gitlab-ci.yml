@@ -498,11 +498,17 @@ deploy:helm-update:
         --set frontend.image.repository=$LOCAL_REGISTRY/frontend \
         --set frontend.image.tag=$CI_COMMIT_SHORT_SHA \
         --values $HELM_CHART_PATH/values.yaml \
-        --wait --timeout 300s
+        --timeout 300s
 
-      # Verify rollout
+      # Verify only critical services (backend + frontend)
+      # Other infrastructure pods (elasticsearch, milvus, etc.) may fail in local env
+      echo "Waiting for backend rollout..."
       kubectl rollout status deployment/$HELM_RELEASE-java-backend \
-        --namespace $K8S_NAMESPACE --timeout=300s || true
+        --namespace $K8S_NAMESPACE --timeout=300s
+
+      echo "Waiting for frontend rollout..."
+      kubectl rollout status deployment/$HELM_RELEASE-frontend \
+        --namespace $K8S_NAMESPACE --timeout=300s
 
       # Show deployment status
       kubectl get pods -n $K8S_NAMESPACE -l app.kubernetes.io/instance=$HELM_RELEASE
