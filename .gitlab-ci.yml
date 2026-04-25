@@ -485,16 +485,14 @@ deploy:helm-update:
       # Verify K8s connectivity
       kubectl cluster-info || { echo "WARNING: Cannot reach K8s API server. Skipping helm upgrade."; exit 0; }
 
-      # Create namespace if not exists
-      kubectl create namespace $K8S_NAMESPACE --dry-run=client -o yaml | kubectl apply -f -
-
       # Update Helm values with current image tag
       export IMAGE_TAG="$CI_COMMIT_SHORT_SHA"
       sed -i "s|tag: .*|tag: $CI_COMMIT_SHORT_SHA|g" $HELM_CHART_PATH/values.yaml
 
-      # Helm upgrade/install
+      # Helm upgrade/install (--create-namespace lets Helm manage the namespace)
       helm upgrade --install $HELM_RELEASE $HELM_CHART_PATH \
         --namespace $K8S_NAMESPACE \
+        --create-namespace \
         --set image.tag=$CI_COMMIT_SHORT_SHA \
         --set image.repository=$LOCAL_REGISTRY/ehs-java-backend \
         --values $HELM_CHART_PATH/values.yaml \
