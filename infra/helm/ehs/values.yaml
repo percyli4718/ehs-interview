@@ -14,7 +14,7 @@ frontend:
   enabled: true
   replicaCount: 1
   image:
-    repository: registry.gitlab.local:5050/ehs/ehs-frontend
+    repository: 192.168.1.8:5000/frontend
     tag: latest
   service:
     type: ClusterIP
@@ -31,7 +31,7 @@ backend:
   enabled: true
   replicaCount: 2
   image:
-    repository: registry.gitlab.local:5050/ehs/ehs-backend
+    repository: 192.168.1.8:5000/backend
     tag: latest
   service:
     type: ClusterIP
@@ -66,8 +66,8 @@ aiService:
       cpu: "1000m"
   env:
     ES_URL: "http://elasticsearch:9200"
-    MILVUS_URI: "http://milvus:19530"
-    NEO4J_URI: "bolt://neo4j-svc:7687"
+    MILVUS_URI: "http://ehs-milvus:19530"
+    NEO4J_URI: "bolt://ehs-neo4j-svc:7687"
     LANGFUSE_URL: "http://langfuse:3000"
     LANGFUSE_ENABLED: "true"
     OTEL_EXPORTER_OTLP_ENDPOINT: "http://tempo:4317"
@@ -354,10 +354,10 @@ secrets:
 
 image:
   backend:
-    repository: registry.gitlab.local:5050/ehs/ehs-backend
+    repository: 192.168.1.8:5000/backend
     tag: latest
   frontend:
-    repository: registry.gitlab.local:5050/ehs/ehs-frontend
+    repository: 192.168.1.8:5000/frontend
     tag: latest
 
 # ============================================================
