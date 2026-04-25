@@ -51,7 +51,7 @@ aiService:
   enabled: true
   replicaCount: 1
   image:
-    repository: ehs-ai-service
+    repository: 192.168.1.8:5000/ai-service
     tag: latest
   service:
     type: ClusterIP
