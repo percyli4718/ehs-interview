@@ -59,6 +59,8 @@ spec:
               value: {{ .Values.aiService.env.LANGFUSE_ENABLED | quote }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.aiService.env.OTEL_EXPORTER_OTLP_ENDPOINT | quote }}
+            - name: HF_HOME
+              value: /models/.cache/huggingface
           resources:
             {{- toYaml .Values.aiService.resources | nindent 12 }}
           readinessProbe:
@@ -75,6 +77,15 @@ spec:
             initialDelaySeconds: 600
             periodSeconds: 60
             failureThreshold: 5
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /models/.cache/huggingface
+              readOnly: true
+      volumes:
+        - name: hf-cache
+          hostPath:
+            path: /home/sanding/.cache/huggingface
+            type: Directory
 ---
 {{/*
 AI Service

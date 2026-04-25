@@ -1,11 +1,13 @@
 # 面试生产项目
 
 ## 项目说明
-面试准备项目 - 直投面试题及参考答案，另根据 resume.md 里的工作经历，要求做出工作经历中的开源 github 项目（是生产项目）
+面试准备的生产项目 - resume*.md面试题及参考答案，另根据 resume.md 里的工作经历，要求做出工作经历中的开源 github 项目（是生产项目）
 **回复规则**：使用中文回复，展示任务进展，提示
 **项目规则**：每个项目都是生产级别的项目，包括mvp等；
 **读取上一个上下文窗口的规则**：每次压缩，重启，新进入新的会话时，需要读[项目任务状态](.worktrees/ehs-interview/taskStatus.md)
 **大模型回复出现API Error: Request rejected (429)规则**：每隔10分钟重新发送在出现该错误提示：API Error: Request rejected (429)前的任务，继续执行这个或这些任务，若没出现这个错误提示，则不需要执行该规则的操作。
+**复用规则**： 每个任务执行前都要全局搜索本机已有的资源文件，看是否能复用，能复用的优先复用，不能复用才考虑新的。
+**并行策略**： 尽可能使用superpowers:subagent-driven-development来拆分原子成每个8分钟内的原子任务，然后使用并行的思想（每次不超过5个并行）进行任务执行，当出现429的API ERROR时，降低并行任务为3个内，并隔十分钟后再发送任务继续执行，否则还是按原来的并行任务数量来执行。
 
 ## 项目范围（优先级排序）
 1. **广汽集团 EHS 智能安保决策中台**（美的集团外派）- 当前进行中
@@ -51,7 +53,7 @@
 ### 【阶段 3：编码实现】
 | 步骤 | 工具/Skill | 输出 | 说明 |
 |------|-----------|------|------|
-| 4. 任务拆解 + 编码 | Superpowers: `subagent-driven-development` | Source Code + Commits | 分派子代理执行任务，每个任务内部采用 TDD |
+| 4. 任务拆解 + 编码 | Superpowers: `subagent-driven-development` （**subagent不要并行超过3个的任务计划**）| Source Code + Commits | 分派子代理执行任务，每个任务内部采用 TDD |
 | 4a. TDD 循环 | Superpowers: `test-driven-development` | Tests + Implementation | Red-Green-Refactor 循环 |
 
 ### 【阶段 4：调试与验证】
@@ -104,6 +106,3 @@
 
 ## Available Skills
 /office-hours, /plan-ceo-review, /plan-eng-review, /plan-design-review, /design-consultation, /design-shotgun, /design-html, /review, /ship, /land-and-deploy, /canary, /benchmark, /browse, /qa, /qa-only, /design-review, /setup-browser-cookies, /setup-deploy, /retro, /investigate, /document-release, /codex, /cso, /autoplan, /pair-agent, /careful, /freeze, /guard, /unfreeze, /gstack-upgrade, /learn
-
-**回复规则**：使用中文回复，展示任务进展，提示
-**项目规则**：每个项目都是生产级别的项目，包括mvp等；
