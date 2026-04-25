@@ -36,13 +36,18 @@ echo "[2/7] 导出 K8s 资源配置..."
 K8S_DIR="${SNAPSHOT_PATH}/k8s"
 mkdir -p "${K8S_DIR}"
 for ns in ehs gitlab; do
-  mkdir -p "${K8S_DIR}/${ns}"
+  ns_resources="${K8S_DIR}/${ns}"
+  mkdir -p "${ns_resources}"
   for kind in deployments services configmaps secrets persistentvolumeclaims statefulsets; do
-    kubectl get "$kind" -n "$ns" -o yaml > "${K8S_DIR}/${ns}/${kind}.yaml" 2>/dev/null || true
+    echo "  ${ns}/${kind}..."
+    kubectl get "$kind" -n "$ns" -o yaml > "${ns_resources}/${kind}.yaml" 2>/dev/null || \
+      kubectl get "$kind" -n "$ns" -o yaml --kubeconfig ~/.kube/config > "${ns_resources}/${kind}.yaml" 2>/dev/null || true
   done
 done
-kubectl get storageclass -o yaml > "${K8S_DIR}/storageclasses.yaml" 2>/dev/null || true
-kubectl get pv -o yaml > "${K8S_DIR}/pvs.yaml" 2>/dev/null || true
+echo "  storageclasses..."
+kubectl get storageclass -o yaml --kubeconfig ~/.kube/config > "${K8S_DIR}/storageclasses.yaml" 2>/dev/null || true
+echo "  pvs..."
+kubectl get pv -o yaml --kubeconfig ~/.kube/config > "${K8S_DIR}/pvs.yaml" 2>/dev/null || true
 
 # ---- 3. Docker Compose 配置备份 ----
 echo "[3/7] 备份 Docker Compose..."
