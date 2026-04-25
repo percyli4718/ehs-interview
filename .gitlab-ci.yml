@@ -156,23 +156,20 @@ security:trivy-filesystem:
     name: $LOCAL_REGISTRY/aquasec/trivy:latest
     entrypoint: [""]
   allow_failure: true
+  timeout: 3m
   script:
-    # Trivy needs a vulnerability DB to scan. --skip-db-update fails on first run
-    # if no DB exists. Try scanning first; if it fails due to missing DB, report and skip.
+    # Try offline scan first (no DB download); if no DB, skip gracefully
     - |
-      trivy fs --scanners vuln --severity CRITICAL --exit-code 1 --format table --output trivy-backend-report.txt backend/ 2>&1 && echo "Backend scan complete" || {
-        echo "WARNING: Trivy filesystem scan failed. This is expected on first run without a local vulnerability DB."
-        echo "In production, configure a local mirror or pre-seed the DB."
-        echo "=== Trivy Backend Scan Report (DB unavailable) ===" > trivy-backend-report.txt
-        echo "Vulnerability database not available. Scan skipped." >> trivy-backend-report.txt
-        echo "This job is allow_failure — pipeline continues." >> trivy-backend-report.txt
+      trivy fs --scanners vuln --severity CRITICAL --skip-db-update --exit-code 1 \
+        --format table --output trivy-backend-report.txt backend/ 2>/dev/null && echo "Backend scan complete" || {
+        echo "=== Trivy Backend Scan Report (skipped) ===" > trivy-backend-report.txt
+        echo "Vulnerability DB unavailable (offline mode). Scan skipped." >> trivy-backend-report.txt
       }
     - |
-      trivy fs --scanners vuln --severity CRITICAL --exit-code 1 --format table --output trivy-python-report.txt python/ 2>&1 && echo "Python scan complete" || {
-        echo "WARNING: Trivy filesystem scan failed. Expected without vulnerability DB."
-        echo "=== Trivy Python Scan Report (DB unavailable) ===" > trivy-python-report.txt
-        echo "Vulnerability database not available. Scan skipped." >> trivy-python-report.txt
-        echo "This job is allow_failure — pipeline continues." >> trivy-python-report.txt
+      trivy fs --scanners vuln --severity CRITICAL --skip-db-update --exit-code 1 \
+        --format table --output trivy-python-report.txt python/ 2>/dev/null && echo "Python scan complete" || {
+        echo "=== Trivy Python Scan Report (skipped) ===" > trivy-python-report.txt
+        echo "Vulnerability DB unavailable (offline mode). Scan skipped." >> trivy-python-report.txt
       }
   artifacts:
     when: always
@@ -188,6 +185,7 @@ security:trivy-container:
     name: $LOCAL_REGISTRY/aquasec/trivy:latest
     entrypoint: [""]
   allow_failure: true
+  timeout: 3m
   script:
     # Same as trivy-filesystem: skip-db-update fails on first run without local DB
     - trivy image --severity CRITICAL --exit-code 1 --format table --output trivy-frontend-image.txt $LOCAL_REGISTRY/frontend:latest 2>/dev/null && echo "Frontend image scan complete" || { echo "Container scan skipped (image not found or DB unavailable)"; echo "Container scan unavailable" > trivy-frontend-image.txt; }
@@ -204,6 +202,7 @@ security:dependency-check:
   stage: security
   image: $LOCAL_REGISTRY/maven:3.9-eclipse-temurin-21
   allow_failure: true
+  timeout: 5m
   script:
     # OWASP Dependency Check downloads NVD data from nvd.nist.gov (blocked in China)
     # Disable set -e so we can handle failures gracefully
@@ -330,7 +329,11 @@ register:model:
 llm-eval:ragas:
   stage: llm-eval
   image: python:3.11-slim
-  needs: ["register:model"]
+  needs:
+    - job: "register:model"
+      optional: true
+    - job: "build:frontend"
+    - job: "build:backend"
   rules:
     - when: manual
       allow_failure: true
@@ -457,6 +460,8 @@ deploy:helm-update:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
+  before_script:
+    - apk add --no-cache git sed
   script:
     - |
       sed -i "s|tag: latest|tag: $CI_COMMIT_SHORT_SHA|g" $HELM_CHART_PATH/values.yaml

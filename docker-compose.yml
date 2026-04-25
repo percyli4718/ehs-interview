@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # ============ 存储层 ============
 
@@ -42,6 +40,22 @@ services:
       test: ["CMD", "etcdctl", "endpoint", "health"]
       interval: 30s
       timeout: 10s
+      retries: 5
+
+  # Docker 本地镜像仓库（CI/CD 构建镜像推送）
+  registry:
+    image: registry:2
+    container_name: ehs-registry
+    ports:
+      - "5000:5000"
+    environment:
+      - REGISTRY_STORAGE_DELETE_ENABLED=true
+    volumes:
+      - registry_data:/var/lib/registry
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5000/v2/ || exit 1"]
+      interval: 10s
+      timeout: 5s
       retries: 5
 
   minio:
@@ -206,7 +220,7 @@ services:
 
   # MLflow (实验追踪 + 模型注册)
   mlflow:
-    image: ghcr.io/mlflow/mlflow:v2.17.0
+    image: python:3.11-slim
     container_name: ehs-mlflow
     ports:
       - "5001:5000"
@@ -216,7 +230,7 @@ services:
       - ARTIFACT_ROOT=/mlruns
     volumes:
       - mlflow_data:/mlruns
-    command: ["bash", "-c", "pip install psycopg2-binary sqlalchemy && mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri postgresql+psycopg2://postgres:ehs123456@postgres:5432/mlflow --default-artifact-root /mlruns"]
+    command: ["bash", "-c", "pip install psycopg2-binary sqlalchemy mlflow && mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri postgresql+psycopg2://postgres:ehs123456@postgres:5432/mlflow --default-artifact-root /mlruns"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -226,6 +240,7 @@ services:
   # vLLM 推理服务 (需要 GPU，面试演示时可注释掉)
   # 本地无 GPU 时，ai-service 会使用 DashScope VLM 作为 fallback
   vllm-service:
+    profiles: ["gpu"]
     image: vllm/vllm-openai:v0.6.5
     container_name: ehs-vllm
     ports:
@@ -341,26 +356,30 @@ services:
 
   # GitLab CE (源码管理 + CI/CD)
   gitlab:
-    image: gitlab/gitlab-ce:latest
+    image: gitlab/gitlab-ce:17.11.4-ce.0
     container_name: ehs-gitlab
-    hostname: gitlab.local
+    hostname: ehs-gitlab
     ports:
-      - "8090:80"
+      - "8090:8090"
       - "2222:22"
+    shm_size: '256m'
+    # tmpfs 在容器重启时会被清空，导致 Chef reconfigure 失败（日志目录消失）
+    # tmpfs:
+    #   - /opt/gitlab/sv/nginx/log
+    #   - /opt/gitlab/sv/redis/log
+    #   - /opt/gitlab/sv/sshd/log
     environment:
-      - GITLAB_OMNIBUS_CONFIG=|
-          external_url 'http://gitlab.local:8090'
-          gitlab_rails['gitlab_shell_ssh_port'] = 2222
-          gitlab_rails['initial_root_password'] = 'ehs123456'
-          gitlab_rails['gitlab_shell_ssh_host'] = 'localhost'
-          gitlab_rails['gitlab_shell_ssh_port'] = 2222
-          unicorn['worker_processes'] = 2
-          sidekiq['max_concurrency'] = 10
-          prometheus_monitoring['enable'] = false
-          postgresql['shared_buffers'] = "256MB"
-          postgresql['max_worker_processes'] = 4
-          puma['worker_processes'] = 2
-          puma['per_worker_max_memory_mb'] = 800
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://ehs-gitlab:8090'
+        gitlab_rails['gitlab_shell_ssh_port'] = 2222
+        gitlab_rails['initial_root_password'] = 'ehs123456'
+        gitlab_rails['gitlab_shell_ssh_host'] = 'localhost'
+        puma['worker_processes'] = 2
+        puma['per_worker_max_memory_mb'] = 800
+        sidekiq['max_concurrency'] = 10
+        prometheus_monitoring['enable'] = false
+        postgresql['shared_buffers'] = "256MB"
+        postgresql['max_worker_processes'] = 4
     volumes:
       - gitlab_config:/etc/gitlab
       - gitlab_logs:/var/log/gitlab
@@ -381,7 +400,7 @@ services:
 
   # GitLab Runner (CI/CD 执行器)
   gitlab-runner:
-    image: gitlab/gitlab-runner:latest
+    image: gitlab/gitlab-runner:v17.11.4
     container_name: ehs-gitlab-runner
     volumes:
       - gitlab_runner_config:/etc/gitlab-runner
@@ -412,8 +431,11 @@ services:
     ports:
       - "8085:8080"
     command: argocd-server --insecure
+    environment:
+      - KUBECONFIG=/kube/config
     volumes:
       - argocd_data:/home/argocd
+      - /home/sanding/.kube/config:/kube/config:ro
     networks:
       - default
     restart: unless-stopped
@@ -423,6 +445,7 @@ services:
           memory: 1G
 
 volumes:
+  registry_data:
   es_data:
   etcd_data:
   minio_data:
@@ -437,6 +460,7 @@ volumes:
   gitlab_logs:
   gitlab_data:
   gitlab_runner_config:
+  argocd_data:
 
 networks:
   default:
