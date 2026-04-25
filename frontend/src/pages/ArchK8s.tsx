@@ -73,15 +73,16 @@ const ArchK8s: React.FC = () => {
     const fetchData = async () => {
       try {
         const res = await axios.get<K8sResponse>('/api/infra/k8s');
-        setPods(res.data.pods);
-        setDirTree(res.data.dir_tree);
-        // Map backend expanded resources to our interface
-        const backendResources = res.data.resources as unknown as K8sResourceDetail[];
-        if (backendResources.length > 0 && backendResources[0].cpu_req) {
+        setPods(res.data.pods || []);
+        setDirTree(res.data.dir_tree || []);
+        const backendResources = (res.data.resources as unknown as K8sResourceDetail[]) || [];
+        if (backendResources.length > 0 && backendResources[0]?.cpu_req) {
           setResources(backendResources);
         } else {
-          // Fallback to old format
-          const fallback = (res.data.resources as K8sResource[]).map(r => ({
+          const fallback = (Array.isArray(res.data.resources)
+            ? (res.data.resources as K8sResource[])
+            : []
+          ).map(r => ({
             name: r.service, type: 'Deployment', replicas: `${r.replicas}/${r.replicas}`,
             status: 'Ready', cpu_req: r.cpuRequest, cpu_lim: r.cpuLimit,
             mem_req: r.memoryRequest, mem_lim: r.memoryLimit,

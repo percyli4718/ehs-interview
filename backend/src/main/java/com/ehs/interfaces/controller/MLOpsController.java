@@ -86,7 +86,62 @@ public class MLOpsController {
             t.setDaemon(true);
             return t;
         });
+    // ──────────────────────────────────────────────────────────────
     }
+
+    // 0. GET /api/mlops/experiments — 获取实验列表 (fallback mock data)
+    // ──────────────────────────────────────────────────────────────
+
+    @GetMapping("/experiments")
+    public ResponseEntity<Map<String, Object>> getExperiments() {
+        try {
+            // Try MLflow first
+            Map<String, Object> response = mlflowClient.get()
+                    .uri("/api/2.0/mlflow/experiments/search")
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .timeout(TIMEOUT)
+                    .block();
+            if (response != null) {
+                return ResponseEntity.ok(response);
+            }
+        } catch (Exception e) {
+            logger.debug("MLflow experiments API unavailable, returning fallback: {}", e.getMessage());
+        }
+        return ResponseEntity.ok(fallbackExperiments());
+    }
+
+    private Map<String, Object> fallbackExperiments() {
+        List<Map<String, Object>> experiments = new ArrayList<>();
+        Map<String, Object> exp1 = new LinkedHashMap<>();
+        exp1.put("id", "exp-001");
+        exp1.put("name", "ehs-risk-detection");
+        exp1.put("runs", List.of(
+            Map.of("run_id", "run-001", "status", "completed",
+                "metrics", Map.of("accuracy", 0.92, "loss", 0.08, "f1", 0.89),
+                "params", Map.of("lr", "1e-4", "epochs", "10", "batch_size", "16")),
+            Map.of("run_id", "run-002", "status", "running",
+                "metrics", Map.of("accuracy", 0.88, "loss", 0.15),
+                "params", Map.of("lr", "5e-5", "epochs", "20", "batch_size", "32"))
+        ));
+        experiments.add(exp1);
+
+        Map<String, Object> exp2 = new LinkedHashMap<>();
+        exp2.put("id", "exp-002");
+        exp2.put("name", "prompt-optimization");
+        exp2.put("runs", List.of(
+            Map.of("run_id", "run-003", "status", "completed",
+                "metrics", Map.of("faithfulness", 0.95, "answer_relevance", 0.91),
+                "params", Map.of("temperature", "0.3", "top_p", "0.9"))
+        ));
+        experiments.add(exp2);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("experiments", experiments);
+        result.put("fallback", true);
+        return result;
+    }
+
 
     // ──────────────────────────────────────────────────────────────
     // 1. POST /api/mlops/train/start — 启动 QLoRA 训练作业

@@ -173,7 +173,13 @@ const PipelineTab: React.FC = () => {
   const fetchRuns = useCallback(async () => {
     try {
       const { data } = await axios.get('/api/devsecops/pipeline/runs');
-      setRuns(data.runs || []);
+      const rawRuns = data.runs || data.pipelines || [];
+      setRuns(rawRuns.map((r: any) => ({
+        ...r,
+        id: String(r.id),
+        branch: r.ref || r.branch || 'main',
+        jobs: r.jobs || [],
+      })));
       setError(null);
     } catch {
       setError('获取流水线运行记录失败');
