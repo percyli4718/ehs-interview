@@ -65,14 +65,16 @@ spec:
             httpGet:
               path: /health
               port: {{ .Values.aiService.service.httpPort }}
-            initialDelaySeconds: 15
-            periodSeconds: 10
+            initialDelaySeconds: 300
+            periodSeconds: 30
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /health
               port: {{ .Values.aiService.service.httpPort }}
-            initialDelaySeconds: 30
-            periodSeconds: 30
+            initialDelaySeconds: 600
+            periodSeconds: 60
+            failureThreshold: 5
 ---
 {{/*
 AI Service
