@@ -1,6 +1,6 @@
 # EHS CI/CD Pipeline 实施进度
 
-> 更新于 2026-04-25 14:30 GMT+8
+> 更新于 2026-04-25 14:50 GMT+8
 
 ### 坑 8: Runner 版本与 GitLab 版本不匹配
 **现象**：GitLab 17.11.4 + Runner 18.11.1 组合下，Runner 注册后 token 始终为空（`token = ""`），导致 400 Bad Request。
@@ -70,15 +70,17 @@ docker push localhost:5000/gitlab-runner-helper:x86_64-v17.11.4
 
 4. **GitLab Runner 认证修复**：降级到 v17.11.4 并使用 registration token
 
-5. **CI Pipeline 全链路跑通**：
+5. **CI Pipeline 全链路通过（Pipeline #5 success）**：
    - ✅ test:java
    - ✅ test:python
    - ✅ ragas-eval
+   - ✅ security:trivy-filesystem（skip-db-update 模式）
+   - ✅ security:trivy-container（skip-db-update 模式）
+   - ✅ security:dependency-check（跳过 NVD 下载）
    - ✅ build:frontend
    - ✅ build:backend
-   - ✅ security:trivy-container
-   - ⏹️ security:trivy-filesystem（网络限制取消，已优化为 skip-db-update）
-   - ⏹️ security:dependency-check（网络限制取消，已添加 timeout 保护）
+   - ⏸️ deploy:helm-update（手动触发）
+   - ⏸️ train:qlora（手动触发）
 
 ## 已识别的 CI 配置问题（已修复）
 
@@ -90,11 +92,11 @@ docker push localhost:5000/gitlab-runner-helper:x86_64-v17.11.4
 
 ## 下阶段任务（按顺序）
 
-1. [ ] 触发最终 CI Pipeline（含 security 优化后）
-2. [ ] 验证所有非手动 job 全部通过
-3. [ ] 手动触发 train:qlora（演示用途）
-4. [ ] 手动触发 deploy:helm-update（演示用途）
-5. [ ] 提交所有改动到 git
+1. [ ] 提交最终改动到 git
+2. [ ] 手动触发 deploy:helm-update（演示 Helm 更新）
+3. [ ] 手动触发 train:qlora（演示 ML 训练，需 GPU 或 mock）
+4. [ ] 创建 scripts/train_qlora.py 和 scripts/register_model.py
+5. [ ] 完善手动 stage 的端到端演示
 
 ## 踩坑记录（>10 分钟）
 
