@@ -44,8 +44,8 @@ backend:
       memory: "2Gi"
       cpu: "2000m"
   env:
-    GRPC_AI_SERVICE_ADDRESS: "ai-service:50051"
-    AI_SERVICE_URL: "http://ai-service:8000"
+    GRPC_AI_SERVICE_ADDRESS: "ehs-ai-service:50051"
+    AI_SERVICE_URL: "http://ehs-ai-service:8000"
 
 aiService:
   enabled: true
