@@ -23,7 +23,8 @@ variables:
   PYTHON_VERSION: "3.11"
   LOCAL_REGISTRY: "localhost:5000"
   HELM_CHART_PATH: "infra/helm/ehs"
-  DEPLOY_BRANCH: "deploy"
+  HELM_RELEASE: "ehs"
+  K8S_NAMESPACE: "ehs"
   PIP_CACHE_DIR: "/data/pip-cache"
 
 # 全局缓存
@@ -462,28 +463,47 @@ llm-eval:mr-comment:
 # ============================================================
 deploy:helm-update:
   stage: deploy
-  image: $LOCAL_REGISTRY/alpine:latest
+  image: $LOCAL_REGISTRY/helm-deploy:latest
   needs: ["build:frontend", "build:backend"]
   allow_failure: true
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
   before_script:
-    - apk add --no-cache git sed
+    # Inject kubeconfig from CI/CD variable (GitLab Settings > CI/CD > Variables)
+    - mkdir -p ~/.kube
+    - echo "$KUBECONFIG_CONTENT" | base64 -d > ~/.kube/config
+    - chmod 600 ~/.kube/config
   script:
     - |
-      sed -i "s|tag: latest|tag: $CI_COMMIT_SHORT_SHA|g" $HELM_CHART_PATH/values.yaml
-      git config --global user.email "ci-bot@ehs.local"
-      git config --global user.name "EHS CI Bot"
-      git remote set-url origin "https://gitlab-ci-token:$CI_JOB_TOKEN@$CI_SERVER_HOST/$CI_PROJECT_PATH.git"
-      git fetch origin $DEPLOY_BRANCH || git branch $DEPLOY_BRANCH
-      git checkout $DEPLOY_BRANCH
-      git checkout main -- $HELM_CHART_PATH/values.yaml
+      echo "=== Deploy EHS to K3s ==="
+      echo "Namespace: $K8S_NAMESPACE"
+      echo "Release: $HELM_RELEASE"
+      echo "Chart: $HELM_CHART_PATH"
+      echo "Image Tag: $CI_COMMIT_SHORT_SHA"
+
+      # Verify K8s connectivity
+      kubectl cluster-info || { echo "WARNING: Cannot reach K8s API server. Skipping helm upgrade."; exit 0; }
+
+      # Create namespace if not exists
+      kubectl create namespace $K8S_NAMESPACE --dry-run=client -o yaml | kubectl apply -f -
+
+      # Update Helm values with current image tag
+      export IMAGE_TAG="$CI_COMMIT_SHORT_SHA"
       sed -i "s|tag: .*|tag: $CI_COMMIT_SHORT_SHA|g" $HELM_CHART_PATH/values.yaml
-      git add $HELM_CHART_PATH/values.yaml
-      git commit -m "ci: update image tags to $CI_COMMIT_SHORT_SHA [skip ci]"
-      git push origin $DEPLOY_BRANCH
-      echo "Helm values updated and pushed to $DEPLOY_BRANCH branch"
-  artifacts:
-    paths:
-      - infra/helm/ehs/values.yaml
+
+      # Helm upgrade/install
+      helm upgrade --install $HELM_RELEASE $HELM_CHART_PATH \
+        --namespace $K8S_NAMESPACE \
+        --set image.tag=$CI_COMMIT_SHORT_SHA \
+        --set image.repository=$LOCAL_REGISTRY/ehs-java-backend \
+        --values $HELM_CHART_PATH/values.yaml \
+        --wait --timeout 300s
+
+      # Verify rollout
+      kubectl rollout status deployment/$HELM_RELEASE-java-backend \
+        --namespace $K8S_NAMESPACE --timeout=300s || true
+
+      # Show deployment status
+      kubectl get pods -n $K8S_NAMESPACE -l app.kubernetes.io/instance=$HELM_RELEASE
+      kubectl get svc -n $K8S_NAMESPACE -l app.kubernetes.io/instance=$HELM_RELEASE

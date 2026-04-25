@@ -121,6 +121,15 @@ docker push localhost:5000/gitlab-runner-helper:x86_64-v17.11.4
 5. [ ] 完善手动 stage 的端到端演示
 6. [ ] 提交最终改动到 GitHub（需用户提供 GitHub 仓库地址）
 
+### 坑 13: deploy:helm-update 使用 Alpine 镜像现场安装工具失败
+**现象**：`apk add git sed` 报 "unable to select packages: TLS: unspecified error"，容器内无法访问 `dl-cdn.alpinelinux.org`。
+**根因**：国内网络限制，Alpine 包服务器不可达。CI job 不应在运行时现场安装基础工具。
+**解决**：
+1. 预构建 `localhost:5000/helm-deploy` 镜像（Alpine + git + sed + curl + bash + helm + kubectl）
+2. deploy job 使用预构建镜像替代 `alpine:latest`
+3. kubeconfig 通过 GitLab CI 变量 `$KUBECONFIG_CONTENT`（base64 编码）注入，不硬编码到仓库
+**教训**：国内 CI/CD 环境所有 job 依赖的镜像必须预先构建并推送到本地 registry。运行时依赖下载的行为都是不稳定的。Kubeconfig 属于敏感信息，必须通过 CI/CD 变量管理，禁止提交到代码仓库。
+
 ## 踩坑记录（>10 分钟）
 
 ### 坑 1: GitLab tmpfs 导致无限重启
