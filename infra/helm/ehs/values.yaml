@@ -97,7 +97,8 @@ elasticsearch:
   enabled: true
   replicaCount: 1
   image:
-    repository: docker.elastic.co/elasticsearch/elasticsearch
+    # 原始: docker.elastic.co/elasticsearch/elasticsearch
+    repository: localhost:5000/elasticsearch
     tag: "8.11.0"
   service:
     type: ClusterIP
@@ -120,7 +121,8 @@ milvus:
   enabled: true
   replicaCount: 1
   image:
-    repository: milvusdb/milvus
+    # 原始: milvusdb/milvus
+    repository: localhost:5000/milvus
     tag: "v2.3.0"
   service:
     type: ClusterIP
@@ -142,7 +144,8 @@ neo4j:
   enabled: true
   replicaCount: 1
   image:
-    repository: neo4j
+    # 原始: neo4j
+    repository: localhost:5000/neo4j
     tag: "5.14"
   service:
     type: ClusterIP
@@ -165,7 +168,8 @@ postgres:
   enabled: true
   replicaCount: 1
   image:
-    repository: postgres
+    # 原始: postgres
+    repository: localhost:5000/postgres
     tag: "15"
   service:
     type: NodePort
@@ -189,7 +193,8 @@ redis:
   enabled: true
   replicaCount: 1
   image:
-    repository: redis
+    # 原始: redis
+    repository: localhost:5000/redis
     tag: 7-alpine
   service:
     type: ClusterIP
@@ -210,7 +215,8 @@ minio:
   enabled: true
   replicaCount: 1
   image:
-    repository: minio/minio
+    # 原始: minio/minio
+    repository: localhost:5000/minio
     tag: RELEASE.2023-12-20T01-00-02Z
   service:
     type: ClusterIP
@@ -232,7 +238,8 @@ etcd:
   enabled: true
   replicaCount: 1
   image:
-    repository: quay.io/coreos/etcd
+    # 原始: quay.io/coreos/etcd
+    repository: localhost:5000/etcd
     tag: v3.5.10
   service:
     type: ClusterIP
@@ -258,7 +265,8 @@ langfuse:
   enabled: true
   replicaCount: 1
   image:
-    repository: langfuse/langfuse
+    # 原始: langfuse/langfuse
+    repository: localhost:5000/langfuse
     tag: latest
   service:
     type: NodePort
@@ -280,7 +288,8 @@ mlflow:
   enabled: true
   replicaCount: 1
   image:
-    repository: ghcr.io/mlflow/mlflow
+    # 原始: ghcr.io/mlflow/mlflow
+    repository: localhost:5000/mlflow
     tag: v2.17.0
   service:
     type: NodePort
@@ -301,8 +310,9 @@ clickhouse:
   enabled: false
   replicaCount: 1
   image:
-    repository: clickhouse/clickhouse-server
-    tag: latest
+    # 原始: clickhouse/clickhouse-server
+    repository: localhost:5000/clickhouse-server
+    tag: 24.3
   service:
     type: ClusterIP
     httpPort: 8123
