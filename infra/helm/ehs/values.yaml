@@ -98,7 +98,7 @@ elasticsearch:
   replicaCount: 1
   image:
     # 原始: docker.elastic.co/elasticsearch/elasticsearch
-    repository: localhost:5000/elasticsearch
+    repository: 192.168.1.8:5000/elasticsearch
     tag: "8.11.0"
   service:
     type: ClusterIP
@@ -122,7 +122,7 @@ milvus:
   replicaCount: 1
   image:
     # 原始: milvusdb/milvus
-    repository: localhost:5000/milvus
+    repository: 192.168.1.8:5000/milvus
     tag: "v2.3.0"
   service:
     type: ClusterIP
@@ -145,7 +145,7 @@ neo4j:
   replicaCount: 1
   image:
     # 原始: neo4j
-    repository: localhost:5000/neo4j
+    repository: 192.168.1.8:5000/neo4j
     tag: "5.14"
   service:
     type: ClusterIP
@@ -169,7 +169,7 @@ postgres:
   replicaCount: 1
   image:
     # 原始: postgres
-    repository: localhost:5000/postgres
+    repository: 192.168.1.8:5000/postgres
     tag: "15"
   service:
     type: NodePort
@@ -194,7 +194,7 @@ redis:
   replicaCount: 1
   image:
     # 原始: redis
-    repository: localhost:5000/redis
+    repository: 192.168.1.8:5000/redis
     tag: 7-alpine
   service:
     type: ClusterIP
@@ -216,7 +216,7 @@ minio:
   replicaCount: 1
   image:
     # 原始: minio/minio
-    repository: localhost:5000/minio
+    repository: 192.168.1.8:5000/minio
     tag: RELEASE.2023-12-20T01-00-02Z
   service:
     type: ClusterIP
@@ -239,7 +239,7 @@ etcd:
   replicaCount: 1
   image:
     # 原始: quay.io/coreos/etcd
-    repository: localhost:5000/etcd
+    repository: 192.168.1.8:5000/etcd
     tag: v3.5.10
   service:
     type: ClusterIP
@@ -266,7 +266,7 @@ langfuse:
   replicaCount: 1
   image:
     # 原始: langfuse/langfuse
-    repository: localhost:5000/langfuse
+    repository: 192.168.1.8:5000/langfuse
     tag: latest
   service:
     type: NodePort
@@ -289,7 +289,7 @@ mlflow:
   replicaCount: 1
   image:
     # 原始: ghcr.io/mlflow/mlflow
-    repository: localhost:5000/mlflow
+    repository: 192.168.1.8:5000/mlflow
     tag: v2.17.0
   service:
     type: NodePort
@@ -311,7 +311,7 @@ clickhouse:
   replicaCount: 1
   image:
     # 原始: clickhouse/clickhouse-server
-    repository: localhost:5000/clickhouse-server
+    repository: 192.168.1.8:5000/clickhouse-server
     tag: 24.3
   service:
     type: ClusterIP

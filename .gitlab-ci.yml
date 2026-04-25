@@ -21,7 +21,7 @@ variables:
   MAVEN_CLI_OPTS: "--batch-mode --errors --fail-at-end"
   MAVEN_OPTS: "-Dmaven.repo.local=/data/maven"
   PYTHON_VERSION: "3.11"
-  LOCAL_REGISTRY: "localhost:5000"
+  LOCAL_REGISTRY: "192.168.1.8:5000"
   HELM_CHART_PATH: "infra/helm/ehs"
   HELM_RELEASE: "ehs"
   K8S_NAMESPACE: "ehs"
