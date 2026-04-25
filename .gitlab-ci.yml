@@ -493,8 +493,10 @@ deploy:helm-update:
       helm upgrade --install $HELM_RELEASE $HELM_CHART_PATH \
         --namespace $K8S_NAMESPACE \
         --create-namespace \
-        --set image.tag=$CI_COMMIT_SHORT_SHA \
-        --set image.repository=$LOCAL_REGISTRY/ehs-java-backend \
+        --set backend.image.repository=$LOCAL_REGISTRY/backend \
+        --set backend.image.tag=$CI_COMMIT_SHORT_SHA \
+        --set frontend.image.repository=$LOCAL_REGISTRY/frontend \
+        --set frontend.image.tag=$CI_COMMIT_SHORT_SHA \
         --values $HELM_CHART_PATH/values.yaml \
         --wait --timeout 300s
 
